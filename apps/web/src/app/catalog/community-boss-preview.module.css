@@ -1,0 +1,16 @@
+.surface {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border: 1px solid #343a40;
+  background: repeating-conic-gradient(#101519 0% 25%, #080b0e 0% 50%) 50% /
+    20px 20px;
+}
+
+.surface > div {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}

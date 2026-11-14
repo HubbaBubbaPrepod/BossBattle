@@ -1,0 +1,45 @@
+.reaction[data-boss-reaction='hit'] {
+  animation: hit 450ms ease-out;
+}
+.reaction[data-boss-reaction='death'] {
+  z-index: 3;
+  animation: death 1.8s ease-out both;
+}
+@keyframes hit {
+  0%,
+  100% {
+    transform: translateX(0);
+    filter: none;
+  }
+  20% {
+    transform: translateX(-2%);
+    filter: brightness(1.8);
+  }
+  45% {
+    transform: translateX(2%);
+  }
+  70% {
+    transform: translateX(-1%);
+  }
+}
+@keyframes death {
+  0% {
+    opacity: 1;
+  }
+  20% {
+    filter: brightness(2);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(12%) scale(0.85);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reaction[data-boss-reaction='hit'],
+  .reaction[data-boss-reaction='death'] {
+    animation: none;
+  }
+  .reaction[data-boss-reaction='death'] {
+    opacity: 0.25;
+  }
+}

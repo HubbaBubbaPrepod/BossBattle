@@ -1,0 +1,142 @@
+.canvas {
+  container-type: size;
+  position: relative;
+  width: min(1280px, 92vw);
+  aspect-ratio: 16 / 9;
+  filter: drop-shadow(0 9px 18px rgb(0 0 0 / 65%));
+}
+.fillViewport {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+.layer {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  text-shadow: 0 2px 4px #000;
+}
+.layerImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.track {
+  border: 4px solid #09090b;
+  border-radius: 7px;
+  outline: 2px solid rgb(255 255 255 / 30%);
+  background: linear-gradient(#18181b, #050505);
+}
+
+.fill {
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 -7px 9px rgb(69 10 10 / 55%),
+    7px 0 14px currentColor;
+  transition: clip-path 500ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dividers {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 calc(var(--segment-size) - var(--divider-width, 2px)),
+    var(--divider-color, rgb(0 0 0 / 44%))
+      calc(var(--segment-size) - var(--divider-width, 2px)) var(--segment-size)
+  );
+}
+
+.frame {
+  border: 3px solid currentColor;
+  border-radius: 10px;
+  pointer-events: none;
+}
+
+.nameText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.levelText {
+  color: #fbbf24;
+}
+
+.hpText {
+  color: #fef2f2;
+}
+
+.emblem {
+  font-size: 42px;
+}
+
+.canvas[data-high-contrast='true'] .track {
+  outline-color: #fff;
+  background: #000;
+}
+
+.canvas[data-reaction='shake'] {
+  animation: hit-shake var(--reaction-duration, 260ms) ease-out;
+}
+.canvas[data-reaction='flash'] {
+  animation: reaction-flash var(--reaction-duration, 260ms) ease-out;
+}
+.canvas[data-reaction='pulse'] {
+  animation: reaction-pulse var(--reaction-duration, 260ms) ease-out;
+}
+.canvas[data-reaction='fade'] {
+  animation: reaction-fade var(--reaction-duration, 600ms) ease-out;
+}
+.canvas[data-reaction='fade'][data-event-kind='death'] {
+  animation: death-fade var(--reaction-duration, 600ms) ease-out forwards;
+}
+@keyframes reaction-flash {
+  35% {
+    filter: brightness(2.5);
+  }
+}
+@keyframes reaction-pulse {
+  35% {
+    transform: scale(1.05);
+  }
+}
+@keyframes reaction-fade {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes death-fade {
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .canvas[data-reaction] {
+    animation: none;
+  }
+  .fill[data-health-trail] {
+    transition: none !important;
+  }
+}
+
+@keyframes hit-shake {
+  18% {
+    transform: translateX(-7px);
+    filter: brightness(1.75);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  64% {
+    transform: translateX(-3px);
+  }
+}

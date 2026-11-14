@@ -1,0 +1,3 @@
+ALTER TABLE "streamers" ADD COLUMN "viewer_boss_enabled" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "streamers" ADD COLUMN "viewer_boss_maximum_hp" bigint DEFAULT 10000 NOT NULL;--> statement-breakpoint
+ALTER TABLE "streamers" ADD CONSTRAINT "streamers_viewer_boss_hp_check" CHECK ("streamers"."viewer_boss_maximum_hp" > 0 and "streamers"."viewer_boss_maximum_hp" <= 1000000000000);

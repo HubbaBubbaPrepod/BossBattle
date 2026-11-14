@@ -1,0 +1,2 @@
+ALTER TABLE "boss_templates" ADD COLUMN "appearance" jsonb DEFAULT '{"accentColor":"#ff3b20","images":{},"sounds":{}}'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "community_bosses" ADD COLUMN "appearance" jsonb DEFAULT '{"accentColor":"#ff3b20","images":{},"sounds":{}}'::jsonb NOT NULL;

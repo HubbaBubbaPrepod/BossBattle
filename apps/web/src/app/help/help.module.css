@@ -1,0 +1,71 @@
+.content {
+  max-width: 1120px;
+  margin: 32px auto;
+}
+.languages,
+.index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.languages button,
+.search input {
+  border: 1px solid #51545b;
+  border-radius: 0;
+  background: #0d1011;
+  color: #e0ddd4;
+  font: inherit;
+  padding: 12px;
+}
+.languages button {
+  cursor: pointer;
+}
+.languages button[aria-pressed='true'] {
+  border-color: #ff7554;
+  color: #ff7554;
+}
+.search {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 24px;
+  font-size: 14px;
+}
+.search input {
+  width: 100%;
+  min-width: 0;
+}
+.index a,
+.article a {
+  color: #ff7554;
+  line-height: 1.6;
+}
+.index a {
+  padding: 8px;
+  border: 1px solid #414249;
+  font-size: 12px;
+}
+.article {
+  scroll-margin-top: 24px;
+  padding: 24px;
+  margin: 18px 0;
+  border: 1px solid #414249;
+  background: #08080a;
+  overflow-wrap: anywhere;
+}
+.article h2 {
+  font-family: var(--font-bit-daylong), monospace;
+  font-size: 20px;
+}
+.article p {
+  color: #aaa7aa;
+  line-height: 1.8;
+  font-size: 14px;
+}
+.languages button:focus-visible,
+.search input:focus-visible,
+.index a:focus-visible,
+.article a:focus-visible {
+  outline: 2px solid #ff7554;
+  outline-offset: 3px;
+}

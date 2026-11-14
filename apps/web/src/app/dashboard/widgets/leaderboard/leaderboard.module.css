@@ -1,0 +1,555 @@
+.workspace {
+  min-width: 0;
+  padding: 34px 40px 48px;
+  background:
+    linear-gradient(rgba(89, 96, 99, 0.075) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(89, 96, 99, 0.075) 1px, transparent 1px),
+    #07090a;
+  background-size: 32px 32px;
+}
+.header {
+  display: flex;
+  min-height: 144px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 30px;
+  border-bottom: 1px solid #34383a;
+}
+.header > div:first-child > span {
+  color: #ff4b32;
+  font-size: 10px;
+  letter-spacing: 0.18em;
+}
+.header h1 {
+  margin: 10px 0 5px;
+  font-family: var(--font-rubik-glitch), sans-serif;
+  font-size: clamp(38px, 5vw, 68px);
+  font-weight: 400;
+  line-height: 0.9;
+}
+.header p {
+  max-width: 760px;
+  margin: 12px 0 0;
+  color: #858a8c;
+  font-size: 11px;
+  line-height: 1.65;
+}
+.liveState {
+  display: flex;
+  min-width: 155px;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border: 1px solid #464a4c;
+  background: #090b0c;
+}
+.liveState > i {
+  width: 8px;
+  height: 8px;
+  background: #777;
+  box-shadow: 0 0 8px currentColor;
+}
+.liveState[data-state='online'] > i {
+  background: #8cff3a;
+  color: #8cff3a;
+}
+.liveState span {
+  display: grid;
+  gap: 4px;
+}
+.liveState small {
+  color: #666b6d;
+  font-size: 8px;
+}
+.liveState b {
+  font-size: 9px;
+  font-weight: 400;
+}
+.editorGrid {
+  display: grid;
+  grid-template-columns: minmax(290px, 0.68fr) minmax(520px, 1.32fr);
+  gap: 18px;
+  margin-top: 22px;
+}
+.settingsPanel,
+.previewColumn {
+  min-width: 0;
+}
+.settingsPanel,
+.obsBay {
+  border: 1px solid #3e4345;
+  background: #090b0c;
+}
+.panelTitle,
+.previewLabel {
+  display: flex;
+  min-height: 49px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 15px;
+  border-bottom: 1px solid #303436;
+  color: #777c7e;
+  font-size: 9px;
+  letter-spacing: 0.12em;
+}
+.panelTitle button {
+  border: 1px solid #703126;
+  background: #120b0a;
+  color: #ff725f;
+  cursor: pointer;
+  font: inherit;
+  padding: 7px 10px;
+}
+.importButton {
+  width: calc(100% - 20px);
+  margin: 10px;
+  padding: 11px;
+  border: 1px dashed #ff4b32;
+  background: #170d0b;
+  color: #ff725f;
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+  text-align: left;
+}
+.widgetTabs {
+  display: grid;
+  padding: 10px;
+  border-bottom: 1px solid #303436;
+}
+.widgetTabs button {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 45px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #8b9092;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.widgetTabs button span,
+.widgetTabs button small {
+  color: #606567;
+  font-size: 8px;
+}
+.widgetTabs button b {
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.widgetTabs button.activeTab {
+  border-color: #87372b;
+  background: rgba(255, 75, 50, 0.08);
+  color: #fff;
+  box-shadow: inset 3px 0 #ff4b32;
+}
+.controls {
+  display: grid;
+  gap: 19px;
+  padding: 18px;
+}
+.controls label {
+  display: grid;
+  gap: 8px;
+}
+.controls label > span,
+.controls legend {
+  color: #7d8284;
+  font-size: 8px;
+  letter-spacing: 0.11em;
+}
+.controls input[type='text'],
+.controls label > input:not([type='range']) {
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid #3e4345;
+  border-radius: 0;
+  background: #0d1011;
+  color: #ede7dc;
+  font: inherit;
+}
+.controls input[type='range'] {
+  accent-color: #ff4b32;
+}
+.styleControls {
+  display: grid;
+  gap: 15px;
+  padding-block: 16px;
+  border-block: 1px solid #303436;
+}
+.styleControls h2 {
+  margin: 0;
+  color: #ff725f;
+  font-size: 10px;
+  font-weight: 400;
+}
+.layerEditor {
+  display: grid;
+  gap: 12px;
+  padding-block: 16px;
+  border-block: 1px solid #303436;
+}
+.layerHeading h2 {
+  margin: 0;
+  color: #ff725f;
+  font-size: 10px;
+  font-weight: 400;
+}
+.layerHeading p,
+.layerList p {
+  color: #777e80;
+  font-size: 8px;
+  line-height: 1.5;
+}
+.layerHeading > div:last-child {
+  display: flex;
+  gap: 8px;
+}
+.layerHeading button,
+.layerActions button {
+  min-height: 34px;
+  padding: 0 9px;
+  border: 1px solid #703126;
+  background: #170d0b;
+  color: #ff725f;
+  cursor: pointer;
+  font: inherit;
+  font-size: 8px;
+}
+.layerHeading button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.layerList {
+  display: grid;
+  gap: 4px;
+}
+.layerList button {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 39px;
+  padding: 0 9px;
+  border: 1px solid #353b3d;
+  background: #0c0f10;
+  color: #d8d7d2;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+.layerList button.activeLayer {
+  border-color: #ff4b32;
+  box-shadow: inset 3px 0 #ff4b32;
+}
+.layerList b {
+  overflow: hidden;
+  font-size: 9px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layerList small {
+  color: #777e80;
+  font-size: 7px;
+}
+.layerFields {
+  display: grid;
+  gap: 13px;
+  padding: 13px;
+  border: 1px solid #353b3d;
+  background: #0b0e0f;
+}
+.layerFields textarea,
+.layerFields select {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px;
+  border: 1px solid #3e4345;
+  background: #0d1011;
+  color: #ede7dc;
+  font: inherit;
+  font-size: 9px;
+}
+.layerFields textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+.layerActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.layerActions label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #c7c9c8;
+  font-size: 8px;
+}
+.layerActions select {
+  width: auto;
+}
+.layerDimensions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+.styleControls select,
+.styleControls input[type='file'] {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid #3e4345;
+  background: #0d1011;
+  color: #ede7dc;
+  font: inherit;
+  font-size: 9px;
+}
+.styleControls > button {
+  min-height: 36px;
+  border: 1px solid #5d2921;
+  background: #170d0b;
+  color: #ff725f;
+  cursor: pointer;
+  font: inherit;
+  font-size: 8px;
+}
+.colorGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.colorGrid label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  padding: 6px;
+  border: 1px solid #303436;
+  color: #7d8284;
+  font-size: 8px;
+}
+.colorGrid input {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.saveButton {
+  min-height: 44px;
+  border: 1px solid #ff4b32;
+  background: #ff4b32;
+  color: #080909;
+  cursor: pointer;
+  font: inherit;
+  font-size: 9px;
+}
+.saveButton:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.controls fieldset {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.controls legend {
+  margin-bottom: 9px;
+}
+.controls fieldset button,
+.removeButton {
+  min-height: 38px;
+  border: 1px solid #393e40;
+  background: #0c0f10;
+  color: #797e80;
+  cursor: pointer;
+  font: inherit;
+  font-size: 8px;
+}
+.controls fieldset button.activeChoice {
+  border-color: #ff4b32;
+  color: #fff;
+  box-shadow: inset 0 -2px #ff4b32;
+}
+.removeButton:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+.previewColumn {
+  display: grid;
+  align-content: start;
+}
+.previewLabel {
+  border: 1px solid #3e4345;
+  background: #090b0c;
+}
+.previewLabel b {
+  color: #ff725f;
+  font-size: 9px;
+  font-weight: 400;
+}
+.preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border: 1px solid #3e4345;
+  border-top: 0;
+  background: #258fe7;
+}
+.dragBox {
+  position: absolute;
+  z-index: 100;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 0;
+  border: 2px dashed #ff4b32;
+  background: rgb(255 75 50 / 8%);
+  color: #fff;
+  cursor: grab;
+  touch-action: none;
+}
+.dragBox:active {
+  cursor: grabbing;
+}
+.dragBox:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 3px;
+}
+.dragCaption {
+  padding: 4px 6px;
+  background: #ff4b32;
+  color: #090b0c;
+  font: inherit;
+  font-size: clamp(6px, 0.7vw, 9px);
+  white-space: nowrap;
+}
+.resizeGrip {
+  position: absolute;
+  right: -6px;
+  bottom: -6px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #090b0c;
+  background: #ff4b32;
+  cursor: nwse-resize;
+}
+.obsBay {
+  display: grid;
+  gap: 13px;
+  margin-top: 16px;
+  padding: 18px;
+  box-shadow: inset 3px 0 #ff4b32;
+}
+.obsBay > div:first-child span {
+  color: #ece6da;
+  font-size: 10px;
+}
+.obsBay p {
+  margin: 6px 0 0;
+  color: #787d7f;
+  font-size: 9px;
+  line-height: 1.5;
+}
+.testButton,
+.obsBay > button,
+.rotationPrompt button,
+.urlRail button {
+  min-height: 42px;
+  border: 1px solid #ff4b32;
+  background: #120b0a;
+  color: #ff765f;
+  cursor: pointer;
+  font: inherit;
+  font-size: 8px;
+}
+.testButton {
+  margin-top: 16px;
+}
+.rotationPrompt {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.rotationPrompt p {
+  grid-column: 1 / -1;
+  color: #ece6da;
+}
+.testButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.urlRail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid #3d4244;
+}
+.urlRail input {
+  grid-column: 1 / -1;
+  min-height: 42px;
+  min-width: 0;
+  padding: 0 11px;
+  border: 0;
+  background: #0d1011;
+  color: #a1a6a8;
+  font: inherit;
+  font-size: 8px;
+}
+.urlRail button {
+  padding-inline: 12px;
+  border-width: 0 0 0 1px;
+  border-color: #3d4244;
+}
+.message {
+  color: #a7ff6d;
+  font-size: 9px;
+}
+.unsaved {
+  color: #ffb25f;
+  font-size: 9px;
+}
+@media (max-width: 1120px) {
+  .editorGrid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 760px) {
+  .workspace {
+    padding: 22px 14px 60px;
+  }
+  .header {
+    align-items: flex-start;
+    flex-direction: column;
+    padding-bottom: 22px;
+  }
+  .liveState {
+    min-width: 0;
+  }
+  .controls fieldset {
+    grid-template-columns: 1fr;
+  }
+  .preview {
+    min-height: 0;
+  }
+  .urlRail {
+    grid-template-columns: 1fr 1fr;
+  }
+  .urlRail input {
+    grid-column: 1 / -1;
+    min-height: 42px;
+    border-bottom: 1px solid #3d4244;
+  }
+}

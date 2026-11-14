@@ -1,0 +1,3 @@
+ALTER TABLE "battles" ALTER COLUMN "boss_template_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "battles" ADD COLUMN "viewer_twitch_user_id" text;--> statement-breakpoint
+ALTER TABLE "battles" ADD CONSTRAINT "battles_mode_source_check" CHECK (("battles"."mode" = 'custom_boss' and "battles"."boss_template_id" is not null and "battles"."viewer_twitch_user_id" is null) or ("battles"."mode" = 'viewer_boss' and "battles"."boss_template_id" is null and "battles"."viewer_twitch_user_id" is not null));

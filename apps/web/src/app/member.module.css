@@ -1,0 +1,230 @@
+.shell {
+  min-height: 100vh;
+  background: radial-gradient(
+    circle at 50% 0,
+    #24100d 0,
+    #090707 42%,
+    #030303 100%
+  );
+  color: #e8e1d2;
+  font-family: var(--font-vcr), monospace;
+}
+.topbar {
+  min-height: 74px;
+  padding: 10px clamp(18px, 4vw, 72px);
+  border: 2px solid #555b63;
+  border-left-width: 5px;
+  border-right-width: 5px;
+  background: #050505;
+  display: grid;
+  grid-template-columns: 270px 1fr 190px;
+  align-items: center;
+  gap: 28px;
+  box-shadow: inset 0 0 0 1px #15191d;
+}
+.brand {
+  color: #eee7d8;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  font-family: var(--font-bit-daylong), monospace;
+  font-size: 25px;
+  letter-spacing: 2px;
+}
+.brand svg {
+  width: 35px;
+  height: 45px;
+}
+.topbar nav {
+  display: flex;
+  justify-content: center;
+  gap: clamp(18px, 2.5vw, 42px);
+}
+.topbar nav a {
+  padding: 10px 4px;
+  color: #8f969e;
+  text-decoration: none;
+  font-size: 13px;
+  letter-spacing: 1px;
+  border-bottom: 2px solid transparent;
+}
+.topbar nav a[data-active='true'] {
+  color: #ff4a2e;
+  border-color: #ff4a2e;
+}
+.identity {
+  justify-self: end;
+  color: #9da3aa;
+  font-size: 12px;
+}
+.content {
+  width: min(1180px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: 72px 0;
+}
+.eyebrow {
+  color: #ff4a2e;
+  letter-spacing: 3px;
+  font-size: 12px;
+}
+.content h1 {
+  margin: 13px 0 15px;
+  max-width: 850px;
+  font-family: var(--font-headline), sans-serif;
+  font-size: clamp(44px, 7vw, 90px);
+  line-height: 0.9;
+  font-weight: 400;
+}
+.lead {
+  max-width: 720px;
+  color: #a9adb1;
+  line-height: 1.7;
+}
+.panel {
+  position: relative;
+  margin-top: 42px;
+  border: 2px solid #697078;
+  background: rgba(4, 4, 4, 0.9);
+  padding: clamp(25px, 4vw, 48px);
+  box-shadow:
+    inset 0 0 0 5px #0c0e10,
+    inset 0 0 0 6px #2b3035;
+}
+.panel::before,
+.panel::after {
+  content: '';
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-color: #ff4a2e;
+}
+.panel::before {
+  left: -5px;
+  top: -5px;
+  border-left: 3px solid #ff4a2e;
+  border-top: 3px solid #ff4a2e;
+}
+.panel::after {
+  right: -5px;
+  bottom: -5px;
+  border-right: 3px solid #ff4a2e;
+  border-bottom: 3px solid #ff4a2e;
+}
+.empty {
+  min-height: 260px;
+  display: grid;
+  place-content: center;
+  text-align: center;
+}
+.empty i {
+  color: #a5ff3f;
+  font-size: 45px;
+}
+.empty h2 {
+  margin: 18px 0 8px;
+  font-size: 22px;
+}
+.empty p {
+  margin: 0;
+  color: #858b91;
+}
+.telegram {
+  color: #b98aff;
+}
+.inviteForm {
+  margin-top: 30px;
+}
+.inviteForm label {
+  display: block;
+  margin-bottom: 10px;
+  color: #a5ff3f;
+  font-size: 12px;
+  letter-spacing: 2px;
+}
+.inviteForm > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+}
+.inviteForm input,
+.inviteForm button {
+  min-height: 58px;
+  border: 2px solid #6d747c;
+  background: #080808;
+  color: #eee7d8;
+  padding: 0 20px;
+  font: inherit;
+}
+.inviteForm input:focus {
+  outline: 2px solid #a846ff;
+  outline-offset: 3px;
+}
+.inviteForm button {
+  border-color: #8c3cff;
+  background: #5d20bd;
+  cursor: pointer;
+}
+.inviteForm button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.inviteForm p {
+  color: #ff654d;
+}
+.accountGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  padding: 1px;
+  background: #31363b;
+}
+.accountField {
+  min-height: 125px;
+  padding: 28px;
+  background: #080808;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.accountField span {
+  color: #7f878e;
+  font-size: 11px;
+  letter-spacing: 2px;
+}
+.accountField strong {
+  color: #eee7d8;
+  font-size: clamp(17px, 2vw, 24px);
+  font-weight: 400;
+}
+@media (max-width: 850px) {
+  .topbar {
+    grid-template-columns: 1fr auto;
+  }
+  .topbar nav {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0;
+    overflow: visible;
+  }
+  .topbar nav a {
+    padding: 11px 8px;
+    border-right: 1px solid #2e3338;
+    font-size: 10px;
+    text-align: center;
+  }
+  .topbar nav a:nth-child(even) {
+    border-right: 0;
+  }
+  .identity {
+    display: none;
+  }
+  .inviteForm > div {
+    grid-template-columns: 1fr;
+  }
+  .accountGrid {
+    grid-template-columns: 1fr;
+  }
+}

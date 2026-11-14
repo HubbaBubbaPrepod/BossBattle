@@ -1,0 +1,28 @@
+{
+  "name": "boss-battle",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@11.4.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "node --env-file=.env scripts/dev.mjs",
+    "dev:infra": "docker compose up -d",
+    "dev:infra:down": "docker compose down",
+    "dev:infra:logs": "docker compose logs -f",
+    "db:generate": "pnpm --filter @boss-battle/database db:generate",
+    "db:migrate": "pnpm --filter @boss-battle/database db:migrate",
+    "test:integration": "pnpm --filter @boss-battle/database test:integration",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "typecheck": "turbo run typecheck"
+  },
+  "devDependencies": {
+    "prettier": "^3.8.2",
+    "turbo": "^2.11.2"
+  }
+}

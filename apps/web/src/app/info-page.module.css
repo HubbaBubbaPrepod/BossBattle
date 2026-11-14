@@ -1,0 +1,111 @@
+.page {
+  min-height: 100vh;
+  padding: clamp(24px, 5vw, 80px);
+  background:
+    radial-gradient(circle at 10% 0, rgba(255, 59, 32, 0.18), transparent 30%),
+    linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px),
+    #050506;
+  background-size:
+    auto,
+    24px 24px,
+    24px 24px,
+    auto;
+  color: #e0ddd4;
+  font-family: var(--font-vcr), monospace;
+}
+.header,
+.grid {
+  max-width: 1120px;
+  margin-inline: auto;
+}
+.back {
+  display: inline-block;
+  margin-bottom: clamp(38px, 7vh, 74px);
+  color: #ff7554;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+}
+.kicker {
+  display: block;
+  color: #77757b;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+}
+.header h1 {
+  max-width: 900px;
+  margin: 13px 0;
+  font-family: var(--font-headline), sans-serif;
+  font-size: clamp(48px, 9vw, 116px);
+  font-weight: 400;
+  line-height: 0.88;
+}
+.header p {
+  max-width: 720px;
+  margin: 25px 0 0;
+  color: #aaa7aa;
+  font-size: 12px;
+  line-height: 1.75;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  margin-top: 45px;
+}
+.card {
+  --frame: #71747d;
+  position: relative;
+  min-height: 220px;
+  padding: 26px;
+  border: 1px solid #414249;
+  background: rgba(8, 8, 10, 0.94);
+}
+.card::before {
+  position: absolute;
+  inset: -3px;
+  background:
+    linear-gradient(var(--frame), var(--frame)) left top / 18px 2px no-repeat,
+    linear-gradient(var(--frame), var(--frame)) left top / 2px 18px no-repeat,
+    linear-gradient(var(--frame), var(--frame)) right top / 18px 2px no-repeat,
+    linear-gradient(var(--frame), var(--frame)) right top / 2px 18px no-repeat,
+    linear-gradient(var(--frame), var(--frame)) left bottom / 18px 2px no-repeat,
+    linear-gradient(var(--frame), var(--frame)) left bottom / 2px 18px no-repeat,
+    linear-gradient(var(--frame), var(--frame)) right bottom / 18px 2px
+      no-repeat,
+    linear-gradient(var(--frame), var(--frame)) right bottom / 2px 18px
+      no-repeat;
+  content: '';
+  pointer-events: none;
+}
+.card > span {
+  color: #ff3b20;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
+.card h2 {
+  margin: 18px 0 12px;
+  font-family: var(--font-bit-daylong), monospace;
+  font-size: clamp(18px, 2.5vw, 28px);
+  letter-spacing: 0.04em;
+}
+.card p {
+  margin: 0;
+  color: #8f8d93;
+  font-size: 11px;
+  line-height: 1.7;
+}
+.card strong {
+  display: block;
+  margin-top: 22px;
+  color: #91ff38;
+  font-size: 10px;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+}
+@media (max-width: 700px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}

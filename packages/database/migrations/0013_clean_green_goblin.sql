@@ -1,0 +1,3 @@
+ALTER TABLE "hits" ADD COLUMN "payment_transaction_id" uuid;--> statement-breakpoint
+ALTER TABLE "hits" ADD CONSTRAINT "hits_payment_transaction_id_payment_transactions_id_fk" FOREIGN KEY ("payment_transaction_id") REFERENCES "public"."payment_transactions"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE UNIQUE INDEX "hits_payment_transaction_unique" ON "hits" USING btree ("payment_transaction_id") WHERE "hits"."payment_transaction_id" is not null;

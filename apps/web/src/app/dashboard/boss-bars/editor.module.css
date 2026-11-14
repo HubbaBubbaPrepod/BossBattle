@@ -1,0 +1,268 @@
+.dashboard,
+.editor {
+  min-height: 100vh;
+  color: #e5e7eb;
+  background:
+    radial-gradient(circle at 70% 0, rgb(127 29 29 / 30%), transparent 36rem),
+    #09090b;
+}
+
+.dashboard {
+  padding: 48px clamp(24px, 6vw, 96px);
+}
+
+.pageHeader,
+.editorHeader {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.pageHeader {
+  justify-content: space-between;
+  margin-bottom: 36px;
+}
+
+.pageHeader h1 {
+  margin: 6px 0 0;
+  font-size: clamp(34px, 5vw, 64px);
+}
+
+.eyebrow {
+  color: #f87171;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.25em;
+}
+
+.primaryButton,
+.editorHeader button {
+  padding: 11px 18px;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 8px;
+  color: #fff;
+  background: #27272a;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.primaryButton,
+.editorHeader .primaryButton {
+  border-color: #ef4444;
+  background: #b91c1c;
+}
+
+.templateGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px;
+}
+
+.templateCard {
+  display: grid;
+  gap: 10px;
+  min-height: 150px;
+  padding: 24px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 14px;
+  color: inherit;
+  background: rgb(24 24 27 / 82%);
+  text-decoration: none;
+}
+
+.templateCard strong {
+  color: #fff;
+  font-size: 22px;
+}
+
+.templateCard span {
+  color: #a1a1aa;
+}
+
+.error {
+  color: #fca5a5;
+}
+
+.editor {
+  display: grid;
+  grid-template: auto 1fr / 310px 1fr;
+}
+
+.editorHeader {
+  grid-column: 1 / -1;
+  min-height: 72px;
+  padding: 12px 22px;
+  border-bottom: 1px solid rgb(255 255 255 / 10%);
+  background: rgb(9 9 11 / 92%);
+}
+
+.editorHeader a {
+  color: #fca5a5;
+  text-decoration: none;
+}
+
+.editorHeader strong {
+  margin-right: auto;
+  color: #fff;
+}
+
+.editorHeader span {
+  max-width: 330px;
+  color: #a1a1aa;
+  font-size: 13px;
+}
+
+.controls {
+  padding: 26px;
+  border-right: 1px solid rgb(255 255 255 / 10%);
+  background: #18181b;
+}
+
+.controls h2 {
+  margin: 0 0 28px;
+}
+
+.modeSwitch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-bottom: 24px;
+  padding: 4px;
+  border-radius: 8px;
+  background: #09090b;
+}
+
+.modeSwitch button,
+.layerList button {
+  padding: 8px;
+  border: 0;
+  border-radius: 5px;
+  color: #a1a1aa;
+  background: transparent;
+  cursor: pointer;
+}
+
+.modeSwitch .activeMode,
+.layerList .selectedLayer {
+  color: #fff;
+  background: #3f3f46;
+}
+
+.controls label {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 24px;
+  color: #d4d4d8;
+  font-weight: 700;
+}
+
+.controls input[type='color'] {
+  width: 100%;
+  height: 44px;
+  border: 0;
+  background: transparent;
+}
+
+.history {
+  margin-top: 34px;
+  padding-top: 18px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.layerEditor {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid rgb(255 255 255 / 10%);
+}
+
+.layerList {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+
+.layerProperties {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.layerProperties label {
+  gap: 5px;
+  margin: 0;
+  font-size: 12px;
+}
+
+.layerProperties input[type='number'] {
+  width: 100%;
+  padding: 7px;
+  border: 1px solid #3f3f46;
+  border-radius: 5px;
+  color: #fff;
+  background: #09090b;
+}
+
+.history h3 {
+  margin: 0 0 12px;
+}
+
+.historyEntry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  border-bottom: 1px solid rgb(255 255 255 / 7%);
+  color: #a1a1aa;
+  font-size: 12px;
+}
+
+.historyEntry button {
+  padding: 5px 8px;
+  border: 1px solid rgb(248 113 113 / 45%);
+  border-radius: 5px;
+  color: #fecaca;
+  background: transparent;
+  cursor: pointer;
+}
+
+.editorHeader button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.preview {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 28px;
+  overflow: auto;
+  background-color: #111827;
+  background-image:
+    linear-gradient(45deg, #1f2937 25%, transparent 25%),
+    linear-gradient(-45deg, #1f2937 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1f2937 75%),
+    linear-gradient(-45deg, transparent 75%, #1f2937 75%);
+  background-position:
+    0 0,
+    0 12px,
+    12px -12px,
+    -12px 0;
+  background-size: 24px 24px;
+}
+
+@media (max-width: 800px) {
+  .editor {
+    grid-template: auto auto 1fr / 1fr;
+  }
+
+  .editorHeader {
+    flex-wrap: wrap;
+  }
+
+  .controls {
+    border-right: 0;
+    border-bottom: 1px solid rgb(255 255 255 / 10%);
+  }
+}

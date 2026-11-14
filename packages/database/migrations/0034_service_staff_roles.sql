@@ -1,0 +1,2 @@
+ALTER TABLE "account_access" ADD COLUMN "service_staff_role" text;--> statement-breakpoint
+ALTER TABLE "account_access" ADD CONSTRAINT "account_access_service_staff_role_check" CHECK ("account_access"."service_staff_role" is null or "account_access"."service_staff_role" in ('owner', 'support', 'content', 'analyst'));

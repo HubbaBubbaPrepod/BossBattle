@@ -1,0 +1,2 @@
+ALTER TABLE "overlay_access_keys" DROP CONSTRAINT "overlay_access_keys_kind_check";--> statement-breakpoint
+ALTER TABLE "overlay_access_keys" ADD CONSTRAINT "overlay_access_keys_kind_check" CHECK ("overlay_access_keys"."kind" in ('boss-bar', 'leaderboard', 'alerts'));

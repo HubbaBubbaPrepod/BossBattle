@@ -1,0 +1,2 @@
+ALTER TABLE "streamers" ADD COLUMN "viewer_boss_template_id" uuid;--> statement-breakpoint
+ALTER TABLE "streamers" ADD CONSTRAINT "streamers_viewer_boss_template_id_boss_templates_id_fk" FOREIGN KEY ("viewer_boss_template_id") REFERENCES "public"."boss_templates"("id") ON DELETE set null ON UPDATE no action;
