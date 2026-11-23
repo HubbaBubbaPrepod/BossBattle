@@ -21,6 +21,8 @@ import {
   normalizeLeaderboardUrl,
 } from './leaderboard-links';
 
+const maxParticipants = 25;
+
 const defaultWidgets: readonly LeaderboardWidgetDefinition[] = [
   {
     id: 'weekly',
@@ -143,8 +145,8 @@ export function LeaderboardWidgetManager({
   }
 
   function updateStyle(id: string, patch: Partial<LeaderboardWidgetStyle>) {
-    commit(
-      widgets.map((widget) =>
+    setWidgets((current) =>
+      current.map((widget) =>
         widget.id === id
           ? { ...widget, style: { ...widget.style, ...patch } }
           : widget,
@@ -268,7 +270,7 @@ export function LeaderboardWidgetManager({
   }
 
   async function save() {
-    if (version === null) return;
+    if (busy || version === null) return;
     setBusy(true);
     setMessage('');
     try {
@@ -288,7 +290,9 @@ export function LeaderboardWidgetManager({
       if (!response.ok) throw new Error('Не удалось сохранить настройки топа.');
       const payload = (await response.json()) as LeaderboardWidgetSettings;
       setVersion(payload.version);
-      setWidgets(payload.document.widgets);
+      setWidgets((current) =>
+        current === widgets ? payload.document.widgets : current,
+      );
       setSaved(JSON.stringify(payload.document.widgets));
       try {
         window.localStorage.removeItem(settingsStorageKey);
@@ -343,6 +347,8 @@ export function LeaderboardWidgetManager({
   }
 
   async function uploadImage(file: File, layerId?: string) {
+    if (busy || selected === undefined) return;
+    const widgetId = selected.id;
     if (!file.type.startsWith('image/')) {
       setMessage('Выберите PNG, JPEG, WebP или GIF.');
       return;
@@ -358,10 +364,8 @@ export function LeaderboardWidgetManager({
       });
       if (!response.ok) throw new Error('Не удалось загрузить фон.');
       const payload = (await response.json()) as { url: string };
-      if (selected !== undefined) {
-        if (layerId) updateLayer(layerId, { imageUrl: payload.url });
-        else updateStyle(selected.id, { backgroundImageUrl: payload.url });
-      }
+      if (layerId) updateLayer(layerId, { imageUrl: payload.url });
+      else updateStyle(widgetId, { backgroundImageUrl: payload.url });
       setMessage(
         'Изображение загружено. Сохраните настройки, чтобы оно появилось в OBS.',
       );
@@ -616,7 +620,7 @@ export function LeaderboardWidgetManager({
                 <label>
                   <span>КОЛИЧЕСТВО УЧАСТНИКОВ: {selected.limit}</span>
                   <input
-                    max="25"
+                    max={maxParticipants}
                     min="1"
                     onChange={(event) =>
                       updateWidget(selected.id, {
@@ -764,7 +768,8 @@ export function LeaderboardWidgetManager({
                       disabled={busy}
                       type="file"
                       onChange={(event) => {
-                        const file = event.target.files?.[0];
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = '';
                         if (file) void uploadImage(file);
                       }}
                     />
@@ -958,7 +963,8 @@ export function LeaderboardWidgetManager({
                               disabled={busy}
                               type="file"
                               onChange={(event) => {
-                                const file = event.target.files?.[0];
+                                const file = event.currentTarget.files?.[0];
+                                event.currentTarget.value = '';
                                 if (file)
                                   void uploadImage(file, selectedLayer.id);
                               }}
@@ -1056,7 +1062,7 @@ export function LeaderboardWidgetManager({
 
           <section className={styles.previewColumn}>
             <div className={styles.previewLabel}>
-              <span>ПРЕДПРОСМОТР / OBS 1920×1080</span>
+              <span>ПРЕДПРОСМОТР / ТЕСТОВЫЕ ДАННЫЕ / 1920×1080</span>
               <b>{selected === undefined ? 'NO CONFIG' : selected.name}</b>
             </div>
             <div className={styles.preview} ref={previewRef}>
@@ -1217,7 +1223,7 @@ export function LeaderboardWidgetManager({
   );
 }
 
-const sampleEntries = [
+const featuredSampleEntries = [
   {
     participantId: '1',
     rank: 1,
@@ -1248,6 +1254,22 @@ const sampleEntries = [
     displayName: 'LAST_HIT',
     effectiveDamage: '8100',
   },
+];
+
+const sampleEntries = [
+  ...featuredSampleEntries,
+  ...Array.from(
+    { length: maxParticipants - featuredSampleEntries.length },
+    (_, index) => {
+      const rank = featuredSampleEntries.length + index + 1;
+      return {
+        participantId: String(rank),
+        rank,
+        displayName: `RAIDER_${rank}`,
+        effectiveDamage: String(8000 - index * 350),
+      };
+    },
+  ),
 ];
 
 function buildWidgetUrl(
@@ -1309,6 +1331,6 @@ function isLegacyWidgetDefinition(
       candidate.period === 'all-time') &&
     Number.isSafeInteger(candidate.limit) &&
     (candidate.limit ?? 0) >= 1 &&
-    (candidate.limit ?? 0) <= 25
+    (candidate.limit ?? 0) <= maxParticipants
   );
 }

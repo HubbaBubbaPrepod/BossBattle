@@ -2,9 +2,21 @@ import { notFound } from 'next/navigation';
 import { defaultAlertWidgetDocument } from '../../alert-widget-types';
 import { AlertsOverlay } from '../../overlay/[token]/overlay-client';
 
-export default function AlertsOverlayFixturePage() {
+const layouts = [
+  'image-top',
+  'image-bottom',
+  'image-left',
+  'image-right',
+  'image-background',
+] as const;
+
+export default async function AlertsOverlayFixturePage({
+  searchParams,
+}: PageProps<'/dev/alerts-overlay-fixture'>) {
   if (process.env.NODE_ENV !== 'development') notFound();
   const document = defaultAlertWidgetDocument();
+  const query = await searchParams;
+  const layout = layouts.find((item) => item === query.layout) ?? document.card.layout;
   return (
     <div style={{ minHeight: '100vh', background: '#20232b' }}>
       <AlertsOverlay
@@ -18,6 +30,7 @@ export default function AlertsOverlayFixturePage() {
         }}
         document={{
           ...document,
+          card: { ...document.card, layout },
           variants: {
             ...document.variants,
             donation: {

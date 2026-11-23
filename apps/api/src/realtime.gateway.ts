@@ -63,6 +63,10 @@ export class RealtimeGateway implements OnGatewayConnection {
         await client.join(
           `${overlayRoom(claims.streamerId, claims.kind)}:widget:${claims.leaderboardWidgetId}`,
         );
+      if (claims.kind === 'alerts' && claims.alertGroupId !== undefined)
+        await client.join(
+          `${overlayRoom(claims.streamerId, 'alerts')}:group:${claims.alertGroupId}`,
+        );
       const expirationTimer = setTimeout(
         () => client.disconnect(true),
         realtimeTokenLifetimeMs(claims.expiresAt),
@@ -118,14 +122,16 @@ export class RealtimeGateway implements OnGatewayConnection {
     streamerId: string,
     kind: OverlayKind,
     envelope: RealtimeEnvelope,
-    leaderboardWidgetId?: string,
+    scopeId?: string,
   ): Promise<number> {
     if (this.server === undefined) return 0;
     const room =
       overlayRoom(streamerId, kind) +
-      (kind === 'leaderboard' && leaderboardWidgetId !== undefined
-        ? `:widget:${leaderboardWidgetId}`
-        : '');
+      (kind === 'leaderboard' && scopeId !== undefined
+        ? `:widget:${scopeId}`
+        : kind === 'alerts' && scopeId !== undefined
+          ? `:group:${scopeId}`
+          : '');
     const clients = await this.server.in(room).fetchSockets();
     this.server.to(room).emit(envelope.type, envelope);
     return clients.length;

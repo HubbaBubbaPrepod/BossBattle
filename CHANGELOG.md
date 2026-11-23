@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Reject targeted OBS alert tests for missing groups, missing or mismatched
+  variations, and disabled variations before broadcasting.
+
+- Route targeted alert tests to OBS sources in the selected alert group and
+  report the number of connections in that group. Group links use the optional
+  bootstrap query `group` and signed realtime claim `alertGroupId`.
+  Links without a group continue to use the first configured group.
+
 - Add optional leaderboard text stroke color/width (0–12) and shadow color/blur
   (0–40). Existing documents retain their original shadows and no text stroke.
 

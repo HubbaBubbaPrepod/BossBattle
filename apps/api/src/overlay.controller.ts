@@ -46,6 +46,7 @@ export class OverlayController {
     @Query('period') period?: string,
     @Query('limit') limit?: string,
     @Query('widgetId') rawWidgetId?: string,
+    @Query('group') rawGroupId?: string,
   ) {
     const kind = parseOverlayKind(rawKind);
     return this.overlays.bootstrap(
@@ -57,6 +58,9 @@ export class OverlayController {
       kind === 'leaderboard'
         ? parseLeaderboardWidgetId(rawWidgetId)
         : undefined,
+      ...(kind === 'alerts' && rawGroupId !== undefined
+        ? [parseOptionalIdentifier(rawGroupId)]
+        : []),
     );
   }
 }
@@ -120,6 +124,12 @@ export class OverlayKeysController {
     const source = parseAlertTestSource(body?.source);
     const groupId = parseOptionalIdentifier(body?.groupId);
     const variationId = parseOptionalIdentifier(body?.variationId);
+    await this.overlays.validateAlertTestTarget(
+      session.streamerId,
+      source,
+      groupId,
+      variationId,
+    );
     const envelope = buildAlertTestEnvelope(
       session.streamerId,
       source,
@@ -130,6 +140,7 @@ export class OverlayKeysController {
       session.streamerId,
       'alerts',
       envelope,
+      groupId,
     );
     return { delivered, eventId: envelope.eventId, source };
   }

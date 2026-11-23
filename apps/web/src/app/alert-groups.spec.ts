@@ -2,11 +2,36 @@ import { describe, expect, it } from 'vitest';
 import { defaultAlertWidgetDocument } from './alert-widget-types';
 import {
   donationMeetsThreshold,
+  resolveAlertPresentation,
   selectAlertVariation,
   withAlertGroups,
 } from './alert-groups';
 
 describe('alert groups', () => {
+  it('skips a queued test if its variation was disabled before playback', () => {
+    const settings = withAlertGroups(defaultAlertWidgetDocument());
+    const group = settings.groups![0]!;
+    const event = {
+      source: 'donation',
+      testGroupId: group.id,
+      testVariationId: 'default-donation',
+    } as const;
+    expect(resolveAlertPresentation(settings, group.id, event)).toBe(
+      group.variations[0]!.document,
+    );
+    const updated = {
+      ...settings,
+      groups: [{
+        ...group,
+        variations: group.variations.map((variation) =>
+          variation.id === event.testVariationId
+            ? { ...variation, enabled: false }
+            : variation,
+        ),
+      }],
+    };
+    expect(resolveAlertPresentation(updated, group.id, event)).toBeUndefined();
+  });
   it('migrates existing source settings into one group without losing sources', () => {
     const document = withAlertGroups(defaultAlertWidgetDocument());
     expect(document.groups).toHaveLength(1);

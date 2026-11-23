@@ -51,6 +51,18 @@ export type AlertMatch = Readonly<{
   testVariationId?: string;
 }>;
 
+export function resolveAlertPresentation(
+  document: AlertWidgetDocument,
+  groupId: string | undefined,
+  event: AlertMatch,
+): AlertVariationDocument | undefined {
+  if (document.groups?.length) {
+    return selectAlertVariation(document, groupId, event)?.document;
+  }
+  if (groupId !== undefined && groupId !== 'main') return undefined;
+  return document.variants[event.source].enabled ? document : undefined;
+}
+
 export function findAlertGroup(
   document: AlertWidgetDocument,
   groupId?: string,

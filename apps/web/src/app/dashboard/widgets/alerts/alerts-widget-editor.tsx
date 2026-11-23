@@ -452,6 +452,14 @@ export function AlertsWidgetEditor({
     targetVariationId = variationId,
     targetSource = source,
   ) {
+    if (busy) return;
+    const target = settings.groups
+      ?.find((group) => group.id === targetGroupId)
+      ?.variations.find((item) => item.id === targetVariationId && item.source === targetSource);
+    if (!target?.enabled) {
+      setMessage('Выберите включённую вариацию для теста в OBS.');
+      return;
+    }
     if (!(await save(true))) return;
     setBusy('test');
     try {
@@ -468,8 +476,9 @@ export function AlertsWidgetEditor({
           }),
         },
       );
-      if (!response.ok) throw new Error('Не удалось отправить тест в OBS.');
-      const result = (await response.json()) as { delivered: number };
+      const result = (await response.json()) as { delivered: number; message?: string };
+      if (!response.ok)
+        throw new Error(result.message ?? 'Не удалось отправить тест в OBS.');
       setMessage(
         result.delivered > 0
           ? `Тест «${editorSourceLabel(targetSource)}» отправлен в ${result.delivered} Browser Source.`
@@ -1106,7 +1115,7 @@ function SpeechTab({ document, patchSection }: TabProps) {
         >
           <option value="speech-then-sound">Речь, затем звук</option>
           <option value="sound-then-speech">Звук, затем речь</option>
-          <option value="speech-only">Только речь</option>
+          <option value="speech-only">Только речь, при сбое — звук</option>
         </select>
       </Field>
       <Field label="Громкость речи">

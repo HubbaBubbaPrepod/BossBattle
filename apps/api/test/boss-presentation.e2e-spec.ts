@@ -831,8 +831,157 @@ describe('saved boss presentation and remote tests (e2e)', () => {
           (widget: { id: string }) => widget.id === 'lifetime',
         ).style,
       );
+
+      const remainingWidgets = document.widgets.filter(
+        (widget: { id: string }) => widget.id !== 'weekly',
+      );
+      const deletion = await request(http)
+        .put('/api/v1/leaderboard-widget')
+        .set('Cookie', cookie)
+        .send({
+          version: saved.body.version,
+          document: { ...document, widgets: remainingWidgets },
+        })
+        .expect(200);
+      await vi.waitFor(() => expect(updates).toHaveLength(2));
+      expect(updates[1]?.payload.version).toBe(deletion.body.version);
+      await request(http).get(path).expect(404);
+      const remainingSource = await request(http)
+        .get(`/api/v1/overlay/${key.body.token}/leaderboard?widgetId=lifetime`)
+        .expect(200);
+      expect(remainingSource.body.leaderboardWidget).toEqual({
+        ...lifetime.body.leaderboardWidget,
+        version: deletion.body.version,
+      });
     } finally {
       source.disconnect();
+    }
+  }, 30000);
+
+  it('round-trips alert layouts and sends OBS tests only to the selected group', async () => {
+    const http = app.getHttpServer();
+    const cookie = `bb_session=${ownerToken}`;
+    const path = '/api/v1/alert-widget';
+    const settings = await request(http)
+      .get(path)
+      .set('Cookie', cookie)
+      .expect(200);
+    const base = settings.body.document;
+    const layouts = [
+      'image-top',
+      'image-bottom',
+      'image-left',
+      'image-right',
+      'image-background',
+    ];
+    const variations = layouts.map((layout, index) => ({
+      id: `variation-${index}`,
+      name: layout,
+      source: 'donation',
+      enabled: index !== 1,
+      minimumAmount: index * 100,
+      minimumCurrency: 'RUB',
+      document: { ...base, card: { ...base.card, layout } },
+    }));
+    const document = {
+      ...base,
+      groups: [
+        { id: 'first', name: 'First', variations: variations.slice(0, 3) },
+        { id: 'second', name: 'Second', variations: variations.slice(3) },
+      ],
+    };
+    const update = { version: settings.body.version, document };
+    const saved = await request(http)
+      .put(path)
+      .set('Cookie', cookie)
+      .send(update)
+      .expect(200);
+    await request(http)
+      .put(path)
+      .set('Cookie', cookie)
+      .send(update)
+      .expect(409);
+    const persisted = await request(http)
+      .get(path)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(persisted.body.document).toEqual(document);
+    const key = await request(http)
+      .post('/api/v1/overlay-keys/alerts/rotate')
+      .set('Cookie', cookie)
+      .expect(201);
+    const source = await request(http)
+      .get(`/api/v1/overlay/${key.body.token}/alerts`)
+      .expect(200);
+    expect(source.body.alertWidget).toEqual({
+      document,
+      version: saved.body.version,
+    });
+    const sourcePath = `/api/v1/overlay/${key.body.token}/alerts`;
+    await request(http).get(`${sourcePath}?group=missing`).expect(404);
+    const socketOrigin = `${await app.getUrl()}/realtime`;
+    const clients: Socket[] = [];
+    const received: { sourceId: string; groupId: string }[] = [];
+    try {
+      for (const sourceId of ['default', 'first', 'second']) {
+        const bootstrap =
+          sourceId === 'default'
+            ? source
+            : await request(http)
+                .get(`${sourcePath}?group=${sourceId}`)
+                .expect(200);
+        const client = io(socketOrigin, {
+          transports: ['websocket'],
+          auth: { token: bootstrap.body.realtime.token },
+          autoConnect: false,
+          reconnection: false,
+        });
+        clients.push(client);
+        client.on('overlay.alert.test.v1', (event) =>
+          received.push({ sourceId, groupId: event.payload.hit.groupId }),
+        );
+        const connected = new Promise<void>((resolve, reject) => {
+          client.once('battle.snapshot.v1', () => resolve());
+          client.once('connect_error', reject);
+        });
+        client.connect();
+        await connected;
+      }
+      const testPath = '/api/v1/overlay-keys/alerts/test';
+      for (const [target, status] of [
+        [{ variationId: 'variation-0' }, 400],
+        [{ groupId: 'missing' }, 404],
+        [{ groupId: 'first', variationId: 'variation-4' }, 404],
+        [{ groupId: 'first', variationId: 'variation-1' }, 409],
+      ] as const) {
+        await request(http)
+          .post(testPath)
+          .set('Cookie', cookie)
+          .send({ source: 'donation', ...target })
+          .expect(status);
+      }
+      expect(received).toEqual([]);
+      for (const [groupId, variationId, count] of [
+        ['second', 'variation-4', 1],
+        ['first', 'variation-0', 2],
+      ] as const) {
+        const sent = await request(http)
+          .post(testPath)
+          .set('Cookie', cookie)
+          .send({ source: 'donation', groupId, variationId })
+          .expect(201);
+        expect(sent.body.delivered).toBe(count);
+      }
+      await vi.waitFor(() => expect(received).toHaveLength(3));
+      expect(received).toEqual(
+        expect.arrayContaining([
+          { sourceId: 'default', groupId: 'first' },
+          { sourceId: 'first', groupId: 'first' },
+          { sourceId: 'second', groupId: 'second' },
+        ]),
+      );
+    } finally {
+      for (const client of clients) client.disconnect();
     }
   }, 30000);
 

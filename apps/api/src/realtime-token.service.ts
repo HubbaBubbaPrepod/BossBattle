@@ -16,6 +16,7 @@ export type RealtimeTokenClaims = Readonly<{
   kind: OverlayKind;
   leaderboard?: LeaderboardOverlayOptions;
   leaderboardWidgetId?: string;
+  alertGroupId?: string;
   overlayKeyId?: string;
   expiresAt: number;
   tokenId: string;
@@ -41,6 +42,7 @@ export class RealtimeTokenService implements OnModuleInit {
     leaderboard?: LeaderboardOverlayOptions,
     leaderboardWidgetId?: string,
     overlayKeyId?: string,
+    alertGroupId?: string,
   ): {
     token: string;
     expiresAt: string;
@@ -52,6 +54,9 @@ export class RealtimeTokenService implements OnModuleInit {
       streamerId,
       kind,
       overlayKeyId,
+      ...(kind === 'alerts' && alertGroupId !== undefined
+        ? { alertGroupId }
+        : {}),
       ...(kind === 'leaderboard' && leaderboardWidgetId !== undefined
         ? { leaderboardWidgetId }
         : {}),
@@ -157,6 +162,13 @@ function isRealtimeTokenClaims(value: unknown): value is RealtimeTokenClaims {
 function validLeaderboardClaims(
   candidate: Partial<RealtimeTokenClaims>,
 ): boolean {
+  if (
+    candidate.alertGroupId !== undefined &&
+    (candidate.kind !== 'alerts' ||
+      typeof candidate.alertGroupId !== 'string' ||
+      !/^[a-zA-Z0-9_-]{1,64}$/.test(candidate.alertGroupId))
+  )
+    return false;
   if (
     candidate.leaderboardWidgetId !== undefined &&
     (candidate.kind !== 'leaderboard' ||

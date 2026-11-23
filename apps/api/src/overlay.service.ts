@@ -1,5 +1,10 @@
 import { randomBytes } from 'node:crypto';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import type { OverlayKind } from '@boss-battle/database';
 import { BattlesService } from './battles.service.js';
 import { DatabaseService } from './database.service.js';
@@ -43,11 +48,47 @@ export class OverlayService {
     return { kind, revoked };
   }
 
+  public async validateAlertTestTarget(
+    streamerId: string,
+    source: string,
+    groupId: string | undefined,
+    variationId: string | undefined,
+  ): Promise<void> {
+    if (groupId === undefined) {
+      if (variationId !== undefined)
+        throw new BadRequestException('Укажите группу тестовой вариации.');
+      return;
+    }
+    const { document } = await this.database.alertWidgetStore.getOrCreate(
+      streamerId,
+      new Date().toISOString(),
+    );
+    const group = document.groups?.find((item) => item.id === groupId);
+    if (!group && (document.groups?.length || groupId !== 'main')) {
+      throw new NotFoundException(
+        'Группа не найдена. Сохраните настройки и повторите тест.',
+      );
+    }
+    if (variationId === undefined) return;
+    const variation = group?.variations.find(
+      (item) => item.id === variationId && item.source === source,
+    );
+    if (!variation) {
+      throw new NotFoundException(
+        'Вариация не найдена. Сохраните настройки и повторите тест.',
+      );
+    }
+    if (!variation.enabled) {
+      throw new ConflictException('Включите вариацию перед тестом в OBS.');
+    }
+  }
+
   public async bootstrap(
     token: string,
     kind: OverlayKind,
     leaderboardOptions?: LeaderboardOverlayOptions,
     leaderboardWidgetId?: string,
+    alertGroupId?: string,
   ) {
     const access = await this.database.overlayKeyStore.resolve({
       token,
@@ -75,13 +116,6 @@ export class OverlayService {
           ? (leaderboardOptions ?? defaultLeaderboardOptions)
           : { period: leaderboardWidget.period, limit: leaderboardWidget.limit }
         : undefined;
-    const realtime = this.realtimeTokens.issue(
-      access.streamerId,
-      kind,
-      leaderboard,
-      leaderboardWidget?.id,
-      access.keyId,
-    );
     const alertWidget =
       kind === 'alerts'
         ? await this.database.alertWidgetStore.getOrCreate(
@@ -89,6 +123,24 @@ export class OverlayService {
             new Date().toISOString(),
           )
         : undefined;
+    const groups = alertWidget?.document.groups;
+    const defaultAlertGroupId = groups?.[0]?.id ?? 'main';
+    if (
+      alertGroupId !== undefined &&
+      !(groups?.length
+        ? groups.some((group) => group.id === alertGroupId)
+        : alertGroupId === defaultAlertGroupId)
+    ) {
+      throw overlayNotFound();
+    }
+    const realtime = this.realtimeTokens.issue(
+      access.streamerId,
+      kind,
+      leaderboard,
+      leaderboardWidget?.id,
+      access.keyId,
+      ...(kind === 'alerts' ? [alertGroupId ?? defaultAlertGroupId] : []),
+    );
     return {
       schemaVersion: 1,
       overlayKind: kind,

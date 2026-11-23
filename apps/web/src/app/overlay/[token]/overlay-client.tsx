@@ -1,4 +1,6 @@
 'use client';
+
+import { alertPlaybackStep } from './alert-playback-step';
 /* eslint-disable @next/next/no-img-element -- OBS must render uploaded animated assets without optimization */
 
 import {
@@ -51,7 +53,7 @@ import {
 } from '../../alert-widget-types';
 import {
   donationMeetsThreshold,
-  selectAlertVariation,
+  resolveAlertPresentation,
 } from '../../alert-groups';
 
 type Bootstrap = Readonly<{
@@ -138,7 +140,10 @@ function OverlaySource({
   }>();
   const effectTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [alertQueue, setAlertQueue] = useState<readonly AlertEvent[]>([]);
-  const [activeAlert, setActiveAlert] = useState<AlertEvent>();
+  const [activeAlert, setActiveAlert] = useState<{
+    event: AlertEvent;
+    document: AlertWidgetDocument;
+  }>();
   const [alertExiting, setAlertExiting] = useState(false);
   const [alertDocument, setAlertDocument] = useState<AlertWidgetDocument>();
   const [leaderboardWidget, setLeaderboardWidget] =
@@ -153,21 +158,18 @@ function OverlaySource({
   const eventIds = useRef(new Set<string>());
   const hiddenAlertIds = useRef(new Set<string>());
   const leaderboardRefresh = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const leaderboardQuery =
+  const overlayQuery =
     kind === 'leaderboard' && leaderboardWidgetId !== undefined
       ? `?widgetId=${encodeURIComponent(leaderboardWidgetId)}`
       : kind === 'leaderboard' && leaderboardOptions !== undefined
         ? `?period=${encodeURIComponent(leaderboardOptions.period)}&limit=${leaderboardOptions.limit}`
-        : '';
+        : kind === 'alerts' && groupId !== undefined
+          ? `?group=${encodeURIComponent(groupId)}`
+          : '';
   const resolvedAlertDocument = useMemo(
     () => alertDocument ?? legacyAlertDocument(alertOptions),
     [alertDocument, alertOptions],
   );
-  const activeAlertDocument =
-    activeAlert === undefined
-      ? resolvedAlertDocument
-      : (selectAlertVariation(resolvedAlertDocument, groupId, activeAlert)
-          ?.document ?? resolvedAlertDocument);
   const alertDocumentRef = useRef(resolvedAlertDocument);
 
   useEffect(() => {
@@ -184,7 +186,7 @@ function OverlaySource({
     const requestGeneration = ++bootstrapRequestGeneration.current;
     const socketGeneration = socketSnapshotGeneration.current;
     const response = await fetch(
-      `${apiOrigin}/api/v1/overlay/${encodeURIComponent(token)}/${kind}${leaderboardQuery}`,
+      `${apiOrigin}/api/v1/overlay/${encodeURIComponent(token)}/${kind}${overlayQuery}`,
       { cache: 'no-store', signal: AbortSignal.timeout(15_000) },
     );
     if (!response.ok) {
@@ -210,7 +212,7 @@ function OverlaySource({
       if (merged) applySnapshot(merged);
     }
     return bootstrap;
-  }, [applySnapshot, kind, leaderboardQuery, token]);
+  }, [applySnapshot, kind, overlayQuery, token]);
 
   const refreshSnapshot = useCallback(async () => {
     try {
@@ -262,7 +264,7 @@ function OverlaySource({
             current.filter((alert) => !ids.includes(alert.id)),
           );
           setActiveAlert((current) =>
-            current && ids.includes(current.id) ? undefined : current,
+            current && ids.includes(current.event.id) ? undefined : current,
           );
         }
         return;
@@ -281,6 +283,16 @@ function OverlaySource({
         }
         const updatedDocument = readAlertWidgetDocument(event.payload);
         if (updatedDocument !== undefined) {
+          if (kind === 'alerts' && (
+            groupId === undefined
+              ? (alertDocumentRef.current.groups?.[0]?.id ?? 'main') !==
+                (updatedDocument.groups?.[0]?.id ?? 'main')
+              : !(updatedDocument.groups?.length
+                  ? updatedDocument.groups.some((group) => group.id === groupId)
+                  : groupId === 'main')
+          )) {
+            setConnectionRevision((value) => value + 1);
+          }
           setAlertDocument(updatedDocument);
         } else {
           void refreshSnapshot();
@@ -351,10 +363,7 @@ function OverlaySource({
         const currentDocument = alertDocumentRef.current;
         if (
           alert !== undefined &&
-          (currentDocument.groups?.length
-            ? selectAlertVariation(currentDocument, groupId, alert) !==
-              undefined
-            : currentDocument.variants[alert.source].enabled)
+          resolveAlertPresentation(currentDocument, groupId, alert) !== undefined
         ) {
           setAlertQueue((current) =>
             [...current, alert].slice(0, currentDocument.playback.maxQueue),
@@ -402,18 +411,25 @@ function OverlaySource({
     const next = alertQueue[0];
     if (next === undefined) return;
     const frame = window.requestAnimationFrame(() => {
-      setAlertExiting(false);
-      setActiveAlert(next);
-      setAlertQueue((current) => current.slice(1));
+      const presentation = resolveAlertPresentation(
+        alertDocumentRef.current,
+        groupId,
+        next,
+      );
+      if (presentation && !hiddenAlertIds.current.has(next.id)) {
+        setAlertExiting(false);
+        setActiveAlert({ event: next, document: presentation });
+      }
+      setAlertQueue((current) => current.filter((alert) => alert.id !== next.id));
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [activeAlert, alertQueue]);
+  }, [activeAlert, alertQueue, groupId]);
 
   useEffect(() => {
     if (activeAlert === undefined) return;
-    const duration = activeAlertDocument.playback.durationSeconds * 1_000;
+    const duration = activeAlert.document.playback.durationSeconds * 1_000;
     const exitDuration = Math.min(
-      activeAlertDocument.motion.durationMs,
+      activeAlert.document.motion.durationMs,
       duration / 2,
     );
     const exitTimer = window.setTimeout(
@@ -428,7 +444,7 @@ function OverlaySource({
       window.clearTimeout(exitTimer);
       window.clearTimeout(removeTimer);
     };
-  }, [activeAlert, activeAlertDocument]);
+  }, [activeAlert]);
 
   useEffect(() => {
     if (accessEnded) return;
@@ -553,8 +569,8 @@ function OverlaySource({
   if (kind === 'alerts') {
     return (
       <AlertsOverlay
-        alert={activeAlert}
-        document={activeAlertDocument}
+        alert={activeAlert?.event}
+        document={activeAlert?.document ?? resolvedAlertDocument}
         exiting={alertExiting}
       />
     );
@@ -766,6 +782,7 @@ function AlertPlayback({
   soundUrl?: string;
 }>) {
   useEffect(() => {
+    const playback = new AbortController();
     const speech = document.speech;
     const canSpeak =
       speech?.enabled === true &&
@@ -789,19 +806,30 @@ function AlertPlayback({
       audioMessage.volume = document.audioMessage!.volume / 100;
     }
     let utterance: SpeechSynthesisUtterance | undefined;
-    const speak = (after?: () => void) => {
-      if (!canSpeak || speech === undefined || !('speechSynthesis' in window)) {
-        after?.();
+    const speak = (after?: () => void, onFailure = after) => {
+      if (playback.signal.aborted) return;
+      const synthesis = window.speechSynthesis;
+      const finish = alertPlaybackStep(playback.signal, (failed: boolean) => {
+        if (failed) onFailure?.();
+        else after?.();
+      });
+      if (
+        !canSpeak ||
+        speech === undefined ||
+        !synthesis ||
+        typeof window.SpeechSynthesisUtterance !== 'function'
+      ) {
+        finish(true);
         return;
       }
-      utterance = new SpeechSynthesisUtterance(
+      utterance = new window.SpeechSynthesisUtterance(
         `${alert.displayName}. ${message}`.trim(),
       );
       utterance.lang = speech.language;
       utterance.rate =
         speech.speed === 'slow' ? 0.8 : speech.speed === 'fast' ? 1.25 : 1;
       utterance.volume = speech.volume / 100;
-      const voices = window.speechSynthesis
+      const voices = synthesis
         .getVoices()
         .filter((voice) => voice.lang.startsWith(speech.language.slice(0, 2)));
       const matchingVoices = voices.filter((voice) =>
@@ -818,33 +846,38 @@ function AlertPlayback({
             ? Math.floor(Math.random() * candidates.length)
             : 0
         ] ?? null;
-      utterance.onend = () => after?.();
-      utterance.onerror = () => after?.();
-      window.speechSynthesis.speak(utterance);
+      utterance.onend = () => finish(false);
+      utterance.onerror = () => finish(true);
+      try {
+        synthesis.speak(utterance);
+      } catch {
+        finish(true);
+      }
     };
-    const playSound = (after?: () => void) => {
-      if (!audio) {
+    const playMedia = (
+      media: HTMLAudioElement | undefined,
+      after?: () => void,
+    ) => {
+      if (playback.signal.aborted) return;
+      if (!media) {
         after?.();
         return;
       }
-      audio.onended = () => after?.();
-      void audio.play().catch(() => after?.());
+      const finish = alertPlaybackStep(playback.signal, after);
+      media.onended = finish;
+      media.onerror = finish;
+      void media.play().catch(finish);
     };
+    const playSound = (after?: () => void) => playMedia(audio, after);
     const playCore = (after?: () => void) => {
       if (!canSpeak) playSound(after);
       else if (speech?.scenario === 'sound-then-speech')
         playSound(() => speak(after));
-      else if (speech?.scenario === 'speech-only') speak(after);
+      else if (speech?.scenario === 'speech-only')
+        speak(after, () => playSound(after));
       else speak(() => playSound(after));
     };
-    const playAudioMessage = (after?: () => void) => {
-      if (!audioMessage) {
-        after?.();
-        return;
-      }
-      audioMessage.onended = () => after?.();
-      void audioMessage.play().catch(() => after?.());
-    };
+    const playAudioMessage = (after?: () => void) => playMedia(audioMessage, after);
     if (!audioMessage) playCore();
     else if (document.audioMessage?.scenario === 'before-alert')
       playAudioMessage(() => playCore());
@@ -852,9 +885,10 @@ function AlertPlayback({
       playAudioMessage();
     else playCore(() => playAudioMessage());
     return () => {
+      playback.abort();
       audio?.pause();
       audioMessage?.pause();
-      if (utterance) window.speechSynthesis.cancel();
+      if (utterance) window.speechSynthesis?.cancel();
     };
   }, [alert, document, message, soundUrl]);
   return null;
