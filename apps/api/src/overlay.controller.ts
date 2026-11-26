@@ -4,9 +4,14 @@ import {
   Body,
   Controller,
   Get,
+  Header,
+  Headers,
+  HttpCode,
   Param,
   Post,
   Query,
+  StreamableFile,
+  UnauthorizedException,
   UseGuards,
 } from '@nestjs/common';
 import type {
@@ -15,6 +20,9 @@ import type {
   StoredBossAppearance,
 } from '@boss-battle/database';
 import { OverlayService } from './overlay.service.js';
+import { AlertReplayService } from './alert-replay.service.js';
+import { AlertSpeechService } from './alert-speech.service.js';
+import { RealtimeTokenService } from './realtime-token.service.js';
 import { OverlayPresenceService } from './overlay-presence.service.js';
 import {
   CurrentSession,
@@ -37,19 +45,60 @@ type AlertTestSource = (typeof alertTestSources)[number];
 
 @Controller('api/v1/overlay')
 export class OverlayController {
-  public constructor(private readonly overlays: OverlayService) {}
+  public constructor(
+    private readonly overlays: OverlayService,
+    private readonly alertReplay: AlertReplayService,
+    private readonly alertSpeech: AlertSpeechService,
+    private readonly realtimeTokens: RealtimeTokenService,
+  ) {}
+
+  @Get(':token/alerts/replay')
+  @Header('Cache-Control', 'no-store')
+  public replay(@Param('token') token: string, @Query('after') after?: string) {
+    return this.alertReplay.read(token, after);
+  }
+
+  @Post('alerts/speech')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  public async synthesizeAlertSpeech(
+    @Headers('authorization') authorization: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const token = authorization?.match(/^Bearer ([^\s]+)$/i)?.[1];
+    let claims;
+    try {
+      if (token !== undefined) claims = this.realtimeTokens.verify(token);
+    } catch {
+      throw new UnauthorizedException();
+    }
+    if (
+      claims?.kind !== 'alerts' ||
+      claims.overlayKeyId === undefined ||
+      !(await this.overlays.isKeyActive(
+        claims.streamerId,
+        claims.kind,
+        claims.overlayKeyId,
+      ))
+    )
+      throw new UnauthorizedException();
+    return new StreamableFile(await this.alertSpeech.synthesize(body), {
+      type: 'audio/wav',
+    });
+  }
 
   @Get(':token/:kind')
-  public bootstrap(
+  public async bootstrap(
     @Param('token') token: string,
     @Param('kind') rawKind: string,
     @Query('period') period?: string,
     @Query('limit') limit?: string,
     @Query('widgetId') rawWidgetId?: string,
     @Query('group') rawGroupId?: string,
+    @Query('pendingAlerts') pendingAlerts?: string,
   ) {
     const kind = parseOverlayKind(rawKind);
-    return this.overlays.bootstrap(
+    const bootstrap = await this.overlays.bootstrap(
       token,
       kind,
       kind === 'leaderboard'
@@ -58,11 +107,28 @@ export class OverlayController {
       kind === 'leaderboard'
         ? parseLeaderboardWidgetId(rawWidgetId)
         : undefined,
-      ...(kind === 'alerts' && rawGroupId !== undefined
-        ? [parseOptionalIdentifier(rawGroupId)]
-        : []),
+      kind === 'alerts' ? parseOptionalIdentifier(rawGroupId) : undefined,
+      kind === 'alerts' ? parsePendingAlertIds(pendingAlerts) : undefined,
     );
+    return kind === 'alerts' && this.alertSpeech.available
+      ? { ...bootstrap, speechAudioAvailable: true }
+      : bootstrap;
   }
+}
+
+function parsePendingAlertIds(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (typeof value === 'string' && value.length <= 50 * 37) {
+    const ids = value.split(',');
+    if (
+      ids.length <= 50 &&
+      ids.every((id) =>
+        /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id),
+      )
+    )
+      return ids;
+  }
+  throw new BadRequestException('Invalid pending alert IDs.');
 }
 
 function parseLeaderboardWidgetId(

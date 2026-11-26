@@ -26,6 +26,8 @@ import {
   OverlayKeysController,
 } from './overlay.controller.js';
 import { OverlayService } from './overlay.service.js';
+import { AlertReplayService } from './alert-replay.service.js';
+import { AlertSpeechService } from './alert-speech.service.js';
 import { RealtimeTokenService } from './realtime-token.service.js';
 import { RealtimeGateway } from './realtime.gateway.js';
 import { RealtimeSubscriberService } from './realtime-subscriber.service.js';
@@ -113,6 +115,8 @@ import {
     OperatorAccessGuard,
     ServiceStaffGuard,
     OverlayService,
+    AlertReplayService,
+    AlertSpeechService,
     OverlayPresenceService,
     MediaUploadQuotaService,
     RealtimeTokenService,

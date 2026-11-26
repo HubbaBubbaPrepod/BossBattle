@@ -2,6 +2,10 @@ import { and, asc, eq, inArray, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import type { Database } from './client.js';
 import { outboxEvents } from './schema.js';
 
+export function alertReplayStreamKey(streamerId: string): string {
+  return `boss-battle:alerts:replay:${streamerId}`;
+}
+
 export type ClaimedOutboxEvent = Readonly<{
   id: string;
   streamerId: string;

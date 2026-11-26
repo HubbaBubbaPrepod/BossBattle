@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import type { Database } from './client.js';
 import {
   alertSources,
   alertWidgetSettings,
+  outboxEvents,
   type AlertSource,
   type StoredAlertTextStyle,
   type StoredAlertWidgetDocument,
@@ -52,23 +54,39 @@ export class AlertWidgetStore {
     expectedVersion: bigint;
     document: StoredAlertWidgetDocument;
     updatedAt: string;
+    notificationEventId?: string;
   }): Promise<AlertWidgetSettingsView> {
     validateAlertWidgetDocument(input.document);
     await this.getOrCreate(input.streamerId, input.updatedAt);
-    const [updated] = await this.db
-      .update(alertWidgetSettings)
-      .set({
-        document: input.document,
-        version: sql`${alertWidgetSettings.version} + 1`,
-        updatedAt: input.updatedAt,
-      })
-      .where(
-        and(
-          eq(alertWidgetSettings.streamerId, input.streamerId),
-          eq(alertWidgetSettings.version, input.expectedVersion),
-        ),
-      )
-      .returning();
+    const updated = await this.db.transaction(async (tx) => {
+      const [saved] = await tx
+        .update(alertWidgetSettings)
+        .set({
+          document: input.document,
+          version: sql`${alertWidgetSettings.version} + 1`,
+          updatedAt: input.updatedAt,
+        })
+        .where(
+          and(
+            eq(alertWidgetSettings.streamerId, input.streamerId),
+            eq(alertWidgetSettings.version, input.expectedVersion),
+          ),
+        )
+        .returning();
+      if (saved === undefined) return undefined;
+      await tx.insert(outboxEvents).values({
+        id: input.notificationEventId ?? randomUUID(),
+        streamerId: saved.streamerId,
+        aggregateType: 'alert-widget',
+        aggregateId: saved.streamerId,
+        aggregateVersion: saved.version,
+        eventType: 'overlay.settings.updated.v1',
+        schemaVersion: 1,
+        payload: { kind: 'alerts', version: saved.version.toString() },
+        createdAt: input.updatedAt,
+      });
+      return saved;
+    });
     if (updated !== undefined) return updated;
     const current = await this.getOrCreate(input.streamerId, input.updatedAt);
     throw new AlertWidgetConflictError(current.version);

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- Generate Russian and English WAV speech with eSpeak NG when present on the
+  API host. The alert source requests audio with a short-lived credential for
+  its active OBS key. Existing browser speech and sound fallback still apply.
+
+- Play the configured fallback alert sound when browser speech reports
+  completion without ever starting, as observed in OBS Browser Source.
+
+- Keep a bounded per-channel journal of OBS hits and moderation hides. The
+  authenticated alert replay route returns a checkpoint or a page after it.
+  Alert sources resume from that checkpoint after reconnect or Pub/Sub recovery
+  and deduplicate overlapping live and recovered events.
+
+- Reconcile moderation hides for active and queued OBS donation alerts on
+  reconnect and Redis resync. Alert bootstrap accepts up to 50 event IDs in
+  `pendingAlerts` and returns matching `hiddenAlertIds` for the source channel.
+
 - Reject targeted OBS alert tests for missing groups, missing or mismatched
   variations, and disabled variations before broadcasting.
 

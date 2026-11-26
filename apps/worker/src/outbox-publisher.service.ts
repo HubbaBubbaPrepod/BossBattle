@@ -7,6 +7,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import {
+  alertReplayStreamKey,
   createDatabase,
   OutboxStore,
   type ClaimedOutboxEvent,
@@ -16,6 +17,8 @@ import { createClient, type RedisClientType } from 'redis';
 const streamName = 'boss-battle:events';
 const idleDelayMs = 250;
 const leaseDurationMs = 30_000;
+const alertReplayMaxEvents = 512;
+const alertReplayIdleSeconds = 15 * 60;
 
 @Injectable()
 export class OutboxPublisherService
@@ -87,15 +90,30 @@ export class OutboxPublisherService
     const envelope = createRealtimeEnvelope(event);
     const serialized = JSON.stringify(envelope);
     try {
-      await this.redis
-        .multi()
-        .xAdd(streamName, '*', {
-          eventId: event.id,
-          streamerId: event.streamerId,
-          aggregateId: event.aggregateId,
-          eventType: event.eventType,
-          payload: serialized,
-        })
+      const publication = this.redis.multi().xAdd(streamName, '*', {
+        eventId: event.id,
+        streamerId: event.streamerId,
+        aggregateId: event.aggregateId,
+        eventType: event.eventType,
+        payload: serialized,
+      });
+      if (
+        event.eventType === 'battle.hit.v1' ||
+        event.eventType === 'overlay.alert.hidden.v1'
+      ) {
+        const key = alertReplayStreamKey(event.streamerId);
+        publication
+          .xAdd(
+            key,
+            '*',
+            { payload: serialized },
+            {
+              TRIM: { strategy: 'MAXLEN', threshold: alertReplayMaxEvents },
+            },
+          )
+          .expire(key, alertReplayIdleSeconds);
+      }
+      await publication
         .publish(`boss-battle:streamer:${event.streamerId}`, serialized)
         .exec();
       const marked = await this.outbox.markPublished({

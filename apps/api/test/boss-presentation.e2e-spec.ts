@@ -54,6 +54,61 @@ describe('saved boss presentation and remote tests (e2e)', () => {
     socket: { reconnectStrategy: false },
   });
   redis.on('error', () => {});
+  it('recovers missed moderation hides only for pending alerts on the source channel', async () => {
+    const hiddenId = randomUUID();
+    const visibleId = randomUUID();
+    const otherHiddenId = randomUUID();
+    const now = new Date().toISOString();
+    await db.insert(outboxEvents).values(
+      [
+        { streamerId: ownerId, id: hiddenId },
+        { streamerId: otherId, id: otherHiddenId },
+      ].map(({ streamerId, id }) => ({
+        id: randomUUID(),
+        streamerId,
+        aggregateType: 'moderation',
+        aggregateId: id,
+        aggregateVersion: 1n,
+        eventType: 'overlay.alert.hidden.v1',
+        schemaVersion: 1,
+        payload: { eventIds: [id] },
+        createdAt: now,
+        publishedAt: now,
+      })),
+    );
+    await db.insert(outboxEvents).values(
+      [
+        { streamerId: ownerId, id: hiddenId },
+        { streamerId: ownerId, id: visibleId },
+        { streamerId: otherId, id: otherHiddenId },
+      ].map(({ streamerId, id }) => ({
+        id,
+        streamerId,
+        aggregateType: 'battle',
+        aggregateId: randomUUID(),
+        aggregateVersion: 1n,
+        eventType: 'battle.hit.v1',
+        schemaVersion: 1,
+        payload: {},
+        createdAt: now,
+        publishedAt: now,
+      })),
+    );
+    const key = await request(app.getHttpServer())
+      .post('/api/v1/overlay-keys/alerts/rotate')
+      .set('Cookie', `bb_session=${ownerToken}`)
+      .expect(201);
+    const path = `/api/v1/overlay/${key.body.token}/alerts`;
+    await request(app.getHttpServer())
+      .get(path)
+      .query({ pendingAlerts: [hiddenId, visibleId, otherHiddenId].join(',') })
+      .expect(200)
+      .expect(({ body }) => expect(body.hiddenAlertIds).toEqual([hiddenId]));
+    await request(app.getHttpServer())
+      .get(path)
+      .query({ pendingAlerts: 'invalid' })
+      .expect(400);
+  });
   const appearance = {
     accentColor: '#35d998',
     soundVolumes: { spawn: 100, hit: 35, death: 0 },
@@ -227,6 +282,9 @@ describe('saved boss presentation and remote tests (e2e)', () => {
     if (app) await app.close();
     try {
       if (redis.isOpen) {
+        await redis.del(
+          seededIds.map((id) => `boss-battle:alerts:replay:${id}`),
+        );
         const entries = await redis.xRange(
           'boss-battle:events',
           streamStart,
@@ -273,6 +331,136 @@ describe('saved boss presentation and remote tests (e2e)', () => {
       if (redis.isOpen) await redis.close();
       await client.end();
       vi.unstubAllEnvs();
+    }
+  });
+
+  it('requires an active alerts source credential and validates speech input', async () => {
+    const http = app.getHttpServer();
+    const path = '/api/v1/overlay/alerts/speech';
+    const input = {
+      text: 'Проверка оповещения',
+      language: 'ru-RU',
+      voice: 'female',
+      speed: 'medium',
+    };
+    await request(http).post(path).send(input).expect(401);
+    const sourceToken = async (kind: string): Promise<string> => {
+      const key = await request(http)
+        .post(`/api/v1/overlay-keys/${kind}/rotate`)
+        .set('Cookie', `bb_session=${otherToken}`)
+        .expect(201);
+      const source = await request(http)
+        .get(`/api/v1/overlay/${key.body.token}/${kind}`)
+        .expect(200);
+      return source.body.realtime.token;
+    };
+    await request(http)
+      .post(path)
+      .auth(await sourceToken('boss-bar'), { type: 'bearer' })
+      .send(input)
+      .expect(401);
+    const token = await sourceToken('alerts');
+    await request(http)
+      .post(path)
+      .auth(token, { type: 'bearer' })
+      .send({ ...input, text: 'x'.repeat(601) })
+      .expect(400);
+    await request(http)
+      .post('/api/v1/overlay-keys/alerts/revoke')
+      .set('Cookie', `bb_session=${otherToken}`)
+      .expect(201);
+    await request(http)
+      .post(path)
+      .auth(token, { type: 'bearer' })
+      .send(input)
+      .expect(401);
+  });
+
+  it('keeps disconnected alert events in an ordered journal scoped to their channel', async () => {
+    if (!redis.isOpen) await redis.connect();
+    const hitId = randomUUID();
+    const hideId = randomUUID();
+    const foreignHitId = randomUUID();
+    const now = new Date().toISOString();
+    await db.insert(outboxEvents).values(
+      [
+        { id: hitId, streamerId: otherId, eventType: 'battle.hit.v1' },
+        {
+          id: hideId,
+          streamerId: otherId,
+          eventType: 'overlay.alert.hidden.v1',
+        },
+        { id: foreignHitId, streamerId: ownerId, eventType: 'battle.hit.v1' },
+      ].map((event, index) => ({
+        ...event,
+        aggregateType: 'alert-replay-test',
+        aggregateId: event.id,
+        aggregateVersion: 1n,
+        schemaVersion: 1,
+        payload: index === 1 ? { eventIds: [hitId] } : {},
+        createdAt: new Date(Date.parse(now) + index).toISOString(),
+      })),
+    );
+    const workerPath = pathToFileURL(
+      resolve(process.cwd(), '../worker/src/outbox-publisher.service.ts'),
+    ).href;
+    const worker = await import(workerPath);
+    publisher = new worker.OutboxPublisherService();
+    vi.stubEnv('NODE_ENV', 'development');
+    try {
+      await publisher!.onModuleInit();
+    } finally {
+      vi.stubEnv('NODE_ENV', 'test');
+    }
+    try {
+      await vi.waitFor(async () => {
+        const published = await db
+          .select({ publishedAt: outboxEvents.publishedAt })
+          .from(outboxEvents)
+          .where(inArray(outboxEvents.id, [hitId, hideId, foreignHitId]));
+        expect(published.every(({ publishedAt }) => publishedAt !== null)).toBe(
+          true,
+        );
+      });
+      const journalKey = `boss-battle:alerts:replay:${otherId}`;
+      const entries = await redis.xRange(journalKey, '-', '+');
+      expect(entries.map(({ message }) => JSON.parse(message.payload))).toEqual(
+        [
+          expect.objectContaining({ eventId: hitId, type: 'battle.hit.v1' }),
+          expect.objectContaining({
+            eventId: hideId,
+            type: 'overlay.alert.hidden.v1',
+            payload: { eventIds: [hitId] },
+          }),
+        ],
+      );
+      expect(await redis.ttl(journalKey)).toBeGreaterThan(0);
+      const http = app.getHttpServer();
+      const key = await request(http)
+        .post('/api/v1/overlay-keys/alerts/rotate')
+        .set('Cookie', `bb_session=${otherToken}`)
+        .expect(201);
+      const path = `/api/v1/overlay/${key.body.token}/alerts/replay`;
+      await request(http)
+        .get(path)
+        .expect(200, { cursor: entries[1].id, events: [], hasMore: false });
+      const resumed = await request(http)
+        .get(path)
+        .query({ after: entries[0].id })
+        .expect(200)
+        .expect('Cache-Control', 'no-store');
+      expect(resumed.body).toEqual({
+        cursor: entries[1].id,
+        hasMore: false,
+        events: [expect.objectContaining({ eventId: hideId })],
+      });
+      await request(http).get(path).query({ after: '$' }).expect(400);
+      await request(http)
+        .get('/api/v1/overlay/unknown-key/alerts/replay')
+        .expect(404);
+    } finally {
+      await publisher!.onApplicationShutdown();
+      publisher = undefined;
     }
   });
 
@@ -482,7 +670,7 @@ describe('saved boss presentation and remote tests (e2e)', () => {
       unrelated,
       'Unrelated pending test events must not be published',
     ).toHaveLength(0);
-    await redis.connect();
+    if (!redis.isOpen) await redis.connect();
     const subscribed = receive('realtime.resync_required.v1');
     vi.stubEnv('NODE_ENV', 'development');
     try {
@@ -980,6 +1168,92 @@ describe('saved boss presentation and remote tests (e2e)', () => {
           { sourceId: 'second', groupId: 'second' },
         ]),
       );
+      const replica = (
+        await Test.createTestingModule({ imports: [AppModule] }).compile()
+      ).createNestApplication();
+      let remote: Socket | undefined;
+      try {
+        await replica.listen(0, '127.0.0.1');
+        remote = io(`${await replica.getUrl()}/realtime`, {
+          transports: ['websocket'],
+          auth: { token: source.body.realtime.token },
+          autoConnect: false,
+          reconnection: false,
+        });
+        const connected = new Promise<void>((resolve, reject) => {
+          remote!.once('battle.snapshot.v1', () => resolve());
+          remote!.once('connect_error', reject);
+        });
+        remote.connect();
+        await connected;
+        const subscribed = new Promise<void>((resolve) =>
+          remote!.once('realtime.resync_required.v1', () => resolve()),
+        );
+        vi.stubEnv('NODE_ENV', 'development');
+        try {
+          replica.get(RealtimeSubscriberService).onModuleInit();
+        } finally {
+          vi.stubEnv('NODE_ENV', 'test');
+        }
+        await subscribed;
+        const deliveredToReplica: unknown[] = [];
+        const version = (BigInt(saved.body.version) + 1n).toString();
+        remote.on('overlay.settings.updated.v1', (event) => {
+          if (
+            event.aggregateType === 'alert-widget' &&
+            event.aggregateVersion === version
+          )
+            deliveredToReplica.push(event.payload);
+        });
+        await request(http)
+          .put(path)
+          .set('Cookie', cookie)
+          .send({
+            version: saved.body.version,
+            document: { ...document, groups: [document.groups[1]] },
+          })
+          .expect(200);
+        const unrelated = await db
+          .select({ id: outboxEvents.id })
+          .from(outboxEvents)
+          .where(
+            and(
+              isNull(outboxEvents.publishedAt),
+              notInArray(outboxEvents.streamerId, seededIds),
+            ),
+          )
+          .limit(1);
+        expect(unrelated, 'Unrelated pending test events').toHaveLength(0);
+        const workerPath = pathToFileURL(
+          resolve(process.cwd(), '../worker/src/outbox-publisher.service.ts'),
+        ).href;
+        const worker = await import(workerPath);
+        publisher = new worker.OutboxPublisherService();
+        vi.stubEnv('NODE_ENV', 'development');
+        try {
+          await publisher!.onModuleInit();
+        } finally {
+          vi.stubEnv('NODE_ENV', 'test');
+        }
+        await vi.waitFor(
+          () =>
+            expect(deliveredToReplica).toEqual([{ kind: 'alerts', version }]),
+          { timeout: 5000 },
+        );
+        const replicaHttp = replica.getHttpServer();
+        await request(replicaHttp).get(`${sourcePath}?group=first`).expect(404);
+        const surviving = await request(replicaHttp)
+          .get(sourcePath)
+          .expect(200);
+        expect(surviving.body.alertWidget.document.groups).toEqual([
+          document.groups[1],
+        ]);
+      } finally {
+        remote?.disconnect();
+        if (publisher) await publisher.onApplicationShutdown();
+        publisher = undefined;
+        await replica.close();
+      }
     } finally {
       for (const client of clients) client.disconnect();
     }

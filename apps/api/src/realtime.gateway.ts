@@ -113,9 +113,12 @@ export class RealtimeGateway implements OnGatewayConnection {
       return;
     }
     if (!overlayBroadcastEventTypes.has(envelope.type)) return;
-    this.server
-      ?.to(streamerRoom(envelope.streamerId))
-      .emit(envelope.type, envelope);
+    const room =
+      envelope.type === 'overlay.settings.updated.v1' &&
+      envelope.aggregateType === 'alert-widget'
+        ? overlayRoom(envelope.streamerId, 'alerts')
+        : streamerRoom(envelope.streamerId);
+    this.server?.to(room).emit(envelope.type, envelope);
   }
 
   public async broadcastToOverlay(

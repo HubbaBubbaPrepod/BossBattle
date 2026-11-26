@@ -66,12 +66,29 @@ type Bootstrap = Readonly<{
     document: AlertWidgetDocument;
     version: string;
   }>;
+  hiddenAlertIds?: readonly string[];
+  speechAudioAvailable?: boolean;
   realtime: {
     namespace: string;
     token: string;
     expiresAt: string;
   };
 }>;
+
+type AlertReplayPage = Readonly<{
+  cursor: string;
+  events: readonly RealtimeEnvelope[];
+  hasMore: boolean;
+}>;
+
+type LoadAlertSpeech = (
+  text: string,
+  speech: NonNullable<AlertWidgetDocument['speech']>,
+  signal: AbortSignal,
+) => Promise<Blob | undefined>;
+
+const alertReplayMaxPages = 8;
+const alertReplayBufferSize = 512;
 
 export const overlayRealtimeEventNames = [
   'battle.started.v1',
@@ -103,6 +120,20 @@ export type AlertOverlayOptions = Readonly<{
 const apiOrigin = (
   process.env.NEXT_PUBLIC_API_ORIGIN ?? 'http://localhost:3001'
 ).replace(/\/$/, '');
+
+async function fetchAlertReplay(
+  token: string,
+  after?: string,
+): Promise<AlertReplayPage | undefined> {
+  const query = after === undefined ? '' : `?after=${encodeURIComponent(after)}`;
+  const response = await fetch(
+    `${apiOrigin}/api/v1/overlay/${encodeURIComponent(token)}/alerts/replay${query}`,
+    { cache: 'no-store', signal: AbortSignal.timeout(10_000) },
+  );
+  if (response.status === 404) return undefined;
+  if (!response.ok) throw new Error('Alert replay unavailable.');
+  return (await response.json()) as AlertReplayPage;
+}
 
 type OverlayProps = Readonly<{
   token: string;
@@ -140,6 +171,7 @@ function OverlaySource({
   }>();
   const effectTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [alertQueue, setAlertQueue] = useState<readonly AlertEvent[]>([]);
+  const [alertQueueReady, setAlertQueueReady] = useState(false);
   const [activeAlert, setActiveAlert] = useState<{
     event: AlertEvent;
     document: AlertWidgetDocument;
@@ -156,7 +188,11 @@ function OverlaySource({
   const bootstrapRequestGeneration = useRef(0);
   const socketSnapshotGeneration = useRef(0);
   const eventIds = useRef(new Set<string>());
+  const alertReplayCursor = useRef<string | undefined>(undefined);
   const hiddenAlertIds = useRef(new Set<string>());
+  const pendingDonationIds = useRef<string[]>([]);
+  const speechToken = useRef<string | undefined>(undefined);
+  const [speechAudioAvailable, setSpeechAudioAvailable] = useState(false);
   const leaderboardRefresh = useRef<ReturnType<typeof setTimeout>>(undefined);
   const overlayQuery =
     kind === 'leaderboard' && leaderboardWidgetId !== undefined
@@ -171,22 +207,80 @@ function OverlaySource({
     [alertDocument, alertOptions],
   );
   const alertDocumentRef = useRef(resolvedAlertDocument);
+  const hasSavedAlertDocument = useRef(false);
 
   useEffect(() => {
     alertDocumentRef.current = resolvedAlertDocument;
   }, [resolvedAlertDocument]);
+
+  useEffect(() => {
+    const pending = activeAlert ? [activeAlert.event, ...alertQueue] : alertQueue;
+    pendingDonationIds.current = pending
+      .filter(
+        ({ source, id }) =>
+          source === 'donation' &&
+          /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id),
+      )
+      .map(({ id }) => id);
+  }, [activeAlert, alertQueue]);
+
+  const hideAlerts = useCallback((ids: readonly string[]) => {
+    if (ids.length === 0) return;
+    for (const id of ids) hiddenAlertIds.current.add(id);
+    while (hiddenAlertIds.current.size > 1000)
+      hiddenAlertIds.current.delete(
+        hiddenAlertIds.current.values().next().value!,
+      );
+    setAlertQueue((current) => current.filter((alert) => !ids.includes(alert.id)));
+    setActiveAlert((current) =>
+      current && ids.includes(current.event.id) ? undefined : current,
+    );
+  }, []);
 
   const applySnapshot = useCallback((value: Snapshot) => {
     snapshotRef.current = value;
     setSnapshot(value);
   }, []);
 
+  const applyAlertDocument = useCallback(
+    (document: AlertWidgetDocument) => {
+      const groups = document.groups;
+      if (
+        groupId !== undefined &&
+        !(groups?.length
+          ? groups.some((group) => group.id === groupId)
+          : groupId === 'main')
+      ) {
+        setAccessEnded(true);
+        return;
+      }
+      const defaultGroupChanged =
+        groupId === undefined &&
+        hasSavedAlertDocument.current &&
+        (alertDocumentRef.current.groups?.[0]?.id ?? 'main') !==
+          (groups?.[0]?.id ?? 'main');
+      hasSavedAlertDocument.current = true;
+      alertDocumentRef.current = document;
+      setAlertDocument(document);
+      if (defaultGroupChanged) {
+        setAlertQueueReady(false);
+        setActiveAlert(undefined);
+        setConnectionRevision((value) => value + 1);
+      }
+    },
+    [groupId],
+  );
+
   const fetchBootstrap = useCallback(async (): Promise<Bootstrap> => {
     const generation = ++bootstrapGeneration.current;
     const requestGeneration = ++bootstrapRequestGeneration.current;
     const socketGeneration = socketSnapshotGeneration.current;
+    const query = new URLSearchParams(overlayQuery);
+    if (kind === 'alerts' && pendingDonationIds.current.length > 0)
+      query.set('pendingAlerts', pendingDonationIds.current.join(','));
+    const search = query.toString();
     const response = await fetch(
-      `${apiOrigin}/api/v1/overlay/${encodeURIComponent(token)}/${kind}${overlayQuery}`,
+      `${apiOrigin}/api/v1/overlay/${encodeURIComponent(token)}/${kind}${search ? `?${search}` : ''}`,
       { cache: 'no-store', signal: AbortSignal.timeout(15_000) },
     );
     if (!response.ok) {
@@ -194,10 +288,16 @@ function OverlaySource({
       throw new BootstrapError(response.status);
     }
     const bootstrap = (await response.json()) as Bootstrap;
+    // Moderation hides are permanent, including those returned by an older request.
+    if (bootstrap.hiddenAlertIds) hideAlerts(bootstrap.hiddenAlertIds);
     if (generation === bootstrapGeneration.current) {
       applySnapshot(bootstrap.snapshot);
+      if (kind === 'alerts') {
+        speechToken.current = bootstrap.realtime.token;
+        setSpeechAudioAvailable(bootstrap.speechAudioAvailable === true);
+      }
       if (bootstrap.alertWidget !== undefined) {
-        setAlertDocument(bootstrap.alertWidget.document);
+        applyAlertDocument(bootstrap.alertWidget.document);
       }
       setLeaderboardWidget(bootstrap.leaderboardWidget);
     } else if (
@@ -212,7 +312,29 @@ function OverlaySource({
       if (merged) applySnapshot(merged);
     }
     return bootstrap;
-  }, [applySnapshot, kind, overlayQuery, token]);
+  }, [applyAlertDocument, applySnapshot, hideAlerts, kind, overlayQuery, token]);
+
+  const loadSpeech = useCallback<LoadAlertSpeech>(async (text, speech, signal) => {
+    const credential = speechToken.current;
+    if (credential === undefined) return undefined;
+    const response = await fetch(`${apiOrigin}/api/v1/overlay/alerts/speech`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${credential}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        text: text.slice(0, 600),
+        language: speech.language,
+        speed: speech.speed,
+        voice: speech.voice,
+      }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(1_800)]),
+    });
+    if (!response.ok || !response.headers.get('content-type')?.startsWith('audio/wav'))
+      return undefined;
+    return response.blob();
+  }, []);
 
   const refreshSnapshot = useCallback(async () => {
     try {
@@ -243,28 +365,27 @@ function OverlaySource({
 
   const handleEvent = useCallback(
     (event: RealtimeEnvelope) => {
+      if (
+        kind === 'alerts' &&
+        event.type !== 'battle.hit.v1' &&
+        event.type !== 'overlay.alert.test.v1' &&
+        event.type !== 'overlay.alert.hidden.v1' &&
+        event.type !== 'overlay.settings.updated.v1'
+      )
+        return;
       if (eventIds.current.has(event.eventId)) return;
       eventIds.current.add(event.eventId);
-      if (eventIds.current.size > 500) {
+      if (eventIds.current.size > (kind === 'alerts' ? 2048 : 500)) {
         eventIds.current.delete(eventIds.current.values().next().value ?? '');
       }
 
       if (kind === 'alerts' && event.type === 'overlay.alert.hidden.v1') {
         const payload = event.payload as { eventIds?: unknown } | null;
         if (Array.isArray(payload?.eventIds)) {
-          const ids = payload.eventIds.filter(
-            (id): id is string => typeof id === 'string',
-          );
-          for (const id of ids) hiddenAlertIds.current.add(id);
-          while (hiddenAlertIds.current.size > 1000)
-            hiddenAlertIds.current.delete(
-              hiddenAlertIds.current.values().next().value!,
-            );
-          setAlertQueue((current) =>
-            current.filter((alert) => !ids.includes(alert.id)),
-          );
-          setActiveAlert((current) =>
-            current && ids.includes(current.event.id) ? undefined : current,
+          hideAlerts(
+            payload.eventIds.filter(
+              (id): id is string => typeof id === 'string',
+            ),
           );
         }
         return;
@@ -282,18 +403,8 @@ function OverlaySource({
           return;
         }
         const updatedDocument = readAlertWidgetDocument(event.payload);
-        if (updatedDocument !== undefined) {
-          if (kind === 'alerts' && (
-            groupId === undefined
-              ? (alertDocumentRef.current.groups?.[0]?.id ?? 'main') !==
-                (updatedDocument.groups?.[0]?.id ?? 'main')
-              : !(updatedDocument.groups?.length
-                  ? updatedDocument.groups.some((group) => group.id === groupId)
-                  : groupId === 'main')
-          )) {
-            setConnectionRevision((value) => value + 1);
-          }
-          setAlertDocument(updatedDocument);
+        if (kind === 'alerts' && updatedDocument !== undefined) {
+          applyAlertDocument(updatedDocument);
         } else {
           void refreshSnapshot();
         }
@@ -369,6 +480,7 @@ function OverlaySource({
             [...current, alert].slice(0, currentDocument.playback.maxQueue),
           );
         }
+        return;
       }
 
       const reduction = reduceRealtimeEvent(snapshotRef.current, event);
@@ -396,9 +508,11 @@ function OverlaySource({
       }
     },
     [
+      applyAlertDocument,
       applySnapshot,
       fetchBootstrap,
       groupId,
+      hideAlerts,
       leaderboardWidgetId,
       kind,
       refreshSnapshot,
@@ -407,7 +521,8 @@ function OverlaySource({
   );
 
   useEffect(() => {
-    if (activeAlert !== undefined || alertQueue.length === 0) return;
+    if (!alertQueueReady || activeAlert !== undefined || alertQueue.length === 0)
+      return;
     const next = alertQueue[0];
     if (next === undefined) return;
     const frame = window.requestAnimationFrame(() => {
@@ -423,7 +538,7 @@ function OverlaySource({
       setAlertQueue((current) => current.filter((alert) => alert.id !== next.id));
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [activeAlert, alertQueue, groupId]);
+  }, [activeAlert, alertQueue, alertQueueReady, groupId]);
 
   useEffect(() => {
     if (activeAlert === undefined) return;
@@ -453,6 +568,7 @@ function OverlaySource({
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let tokenExpiryTimer: ReturnType<typeof setTimeout> | undefined;
     let heartbeatTimer: ReturnType<typeof setInterval> | undefined;
+    let refreshAlertQueue: (() => Promise<void>) | undefined;
     let retryDelay = 1_000;
 
     const scheduleReconnect = () => {
@@ -468,15 +584,75 @@ function OverlaySource({
       clearTimeout(tokenExpiryTimer);
       socket?.removeAllListeners();
       socket?.close();
+      refreshAlertQueue = undefined;
       setConnection('connecting');
       try {
         const bootstrap = await fetchBootstrap();
+        if (kind === 'alerts' && alertReplayCursor.current === undefined) {
+          const latest = await fetchAlertReplay(token);
+          if (disposed) return;
+          alertReplayCursor.current = latest?.cursor;
+        }
         if (disposed) return;
         socket = io(`${apiOrigin}${bootstrap.realtime.namespace}`, {
           transports: ['websocket'],
           auth: { token: bootstrap.realtime.token },
           reconnection: false,
         });
+        const connectedSocket = socket;
+        let reconciliation = 0;
+        let acceptingLiveAlerts = false;
+        const bufferedAlerts: RealtimeEnvelope[] = [];
+        const reconcilePendingAlerts = async () => {
+          const generation = ++reconciliation;
+          const isCurrent = () =>
+            !disposed &&
+            connectedSocket === socket &&
+            connectedSocket.connected &&
+            generation === reconciliation;
+          acceptingLiveAlerts = false;
+          setAlertQueueReady(false);
+          let cursor = alertReplayCursor.current;
+          const missed: RealtimeEnvelope[] = [];
+          try {
+            await fetchBootstrap();
+            // The journal retains 512 entries. Read up to that many per sync.
+            for (
+              let pageNumber = 0;
+              cursor !== undefined && pageNumber < alertReplayMaxPages;
+              pageNumber += 1
+            ) {
+              if (!isCurrent()) return;
+              const page = await fetchAlertReplay(token, cursor);
+              if (page === undefined || page.cursor === cursor) break;
+              missed.push(...page.events);
+              cursor = page.cursor;
+              if (!page.hasMore) break;
+            }
+          } catch {
+            if (isCurrent()) connectedSocket.close();
+            return;
+          }
+          if (!isCurrent()) return;
+          // Apply moderation across the batch before admitting any recovered hits.
+          for (const event of missed) {
+            if (event.type === 'overlay.alert.hidden.v1') handleEvent(event);
+          }
+          for (const event of missed) {
+            if (event.type === 'battle.hit.v1') handleEvent(event);
+          }
+          for (const event of bufferedAlerts) handleEvent(event);
+          bufferedAlerts.length = 0;
+          alertReplayCursor.current = cursor;
+          acceptingLiveAlerts = true;
+          setAlertQueueReady(true);
+        };
+        if (kind === 'alerts') {
+          refreshAlertQueue = async () => {
+            if (!acceptingLiveAlerts || !connectedSocket.connected) return;
+            await reconcilePendingAlerts();
+          };
+        }
         socket.on('connect', () => {
           setConnection('connected');
           socket?.emit('overlay.heartbeat.v1');
@@ -491,12 +667,28 @@ function OverlaySource({
           socketSnapshotGeneration.current += 1;
           bootstrapGeneration.current += 1;
           applySnapshot(value);
+          // Close the gap between HTTP bootstrap and joining the live room.
+          if (kind === 'alerts') void reconcilePendingAlerts();
         });
         socket.on('realtime.resync_required.v1', () => {
-          void refreshSnapshot();
+          if (kind === 'alerts')
+            void reconcilePendingAlerts();
+          else void refreshSnapshot();
         });
         for (const eventName of overlayRealtimeEventNames) {
-          socket.on(eventName, handleEvent);
+          socket.on(eventName, (event: RealtimeEnvelope) => {
+            if (
+              kind === 'alerts' &&
+              !acceptingLiveAlerts &&
+              (event.type === 'battle.hit.v1' ||
+                event.type === 'overlay.alert.test.v1')
+            ) {
+              if (bufferedAlerts.length < alertReplayBufferSize)
+                bufferedAlerts.push(event);
+              return;
+            }
+            handleEvent(event);
+          });
         }
         socket.on('connection.error.v1', () => {
           setConnection('disconnected');
@@ -510,6 +702,7 @@ function OverlaySource({
         socket.on('disconnect', () => {
           clearInterval(heartbeatTimer);
           if (disposed) return;
+          if (kind === 'alerts') setAlertQueueReady(false);
           setConnection('disconnected');
           scheduleReconnect();
         });
@@ -532,7 +725,8 @@ function OverlaySource({
 
     void connect();
     const staleSnapshotTimer = setInterval(() => {
-      void refreshSnapshot();
+      if (refreshAlertQueue) void refreshAlertQueue();
+      else void refreshSnapshot();
     }, 60_000);
     return () => {
       disposed = true;
@@ -552,7 +746,9 @@ function OverlaySource({
     connectionRevision,
     fetchBootstrap,
     handleEvent,
+    kind,
     refreshSnapshot,
+    token,
   ]);
 
   if (accessEnded) return null;
@@ -572,6 +768,7 @@ function OverlaySource({
         alert={activeAlert?.event}
         document={activeAlert?.document ?? resolvedAlertDocument}
         exiting={alertExiting}
+        loadSpeech={speechAudioAvailable ? loadSpeech : undefined}
       />
     );
   }
@@ -610,12 +807,14 @@ export function AlertsOverlay({
   exiting,
   preview = false,
   assetOrigin = apiOrigin,
+  loadSpeech,
 }: Readonly<{
   alert?: AlertEvent;
   document: AlertWidgetDocument;
   exiting: boolean;
   preview?: boolean;
   assetOrigin?: string;
+  loadSpeech?: LoadAlertSpeech;
 }>) {
   const variant =
     alert === undefined ? undefined : document.variants[alert.source];
@@ -760,6 +959,7 @@ export function AlertsOverlay({
               alert={alert}
               document={document}
               key={alert.id}
+              loadSpeech={loadSpeech}
               message={displayMessage}
               soundUrl={soundUrl ? assetUrl(soundUrl) : undefined}
             />
@@ -775,11 +975,13 @@ function AlertPlayback({
   document,
   message,
   soundUrl,
+  loadSpeech,
 }: Readonly<{
   alert: AlertEvent;
   document: AlertWidgetDocument;
   message: string;
   soundUrl?: string;
+  loadSpeech?: LoadAlertSpeech;
 }>) {
   useEffect(() => {
     const playback = new AbortController();
@@ -806,7 +1008,10 @@ function AlertPlayback({
       audioMessage.volume = document.audioMessage!.volume / 100;
     }
     let utterance: SpeechSynthesisUtterance | undefined;
-    const speak = (after?: () => void, onFailure = after) => {
+    let speechAudio: HTMLAudioElement | undefined;
+    let speechObjectUrl: string | undefined;
+    const spokenText = `${alert.displayName}. ${message}`.trim();
+    const speakInBrowser = (after?: () => void, onFailure = after) => {
       if (playback.signal.aborted) return;
       const synthesis = window.speechSynthesis;
       const finish = alertPlaybackStep(playback.signal, (failed: boolean) => {
@@ -822,9 +1027,7 @@ function AlertPlayback({
         finish(true);
         return;
       }
-      utterance = new window.SpeechSynthesisUtterance(
-        `${alert.displayName}. ${message}`.trim(),
-      );
+      utterance = new window.SpeechSynthesisUtterance(spokenText);
       utterance.lang = speech.language;
       utterance.rate =
         speech.speed === 'slow' ? 0.8 : speech.speed === 'fast' ? 1.25 : 1;
@@ -846,13 +1049,44 @@ function AlertPlayback({
             ? Math.floor(Math.random() * candidates.length)
             : 0
         ] ?? null;
-      utterance.onend = () => finish(false);
+      let started = false;
+      utterance.onstart = () => {
+        started = true;
+      };
+      // OBS CEF can report end without starting speech or emitting audio.
+      utterance.onend = () => finish(!started);
       utterance.onerror = () => finish(true);
       try {
         synthesis.speak(utterance);
       } catch {
         finish(true);
       }
+    };
+    const speak = (after?: () => void, onFailure = after) => {
+      if (playback.signal.aborted) return;
+      if (!loadSpeech || !canSpeak || speech === undefined) {
+        speakInBrowser(after, onFailure);
+        return;
+      }
+      const finish = alertPlaybackStep(playback.signal, (failed: boolean) => {
+        if (failed) speakInBrowser(after, onFailure);
+        else after?.();
+      });
+      void loadSpeech(spokenText, speech, playback.signal)
+        .then((wave) => {
+          if (playback.signal.aborted) return;
+          if (wave === undefined || wave.size === 0) {
+            finish(true);
+            return;
+          }
+          speechObjectUrl = URL.createObjectURL(wave);
+          speechAudio = new Audio(speechObjectUrl);
+          speechAudio.volume = speech.volume / 100;
+          speechAudio.onended = () => finish(false);
+          speechAudio.onerror = () => finish(true);
+          void speechAudio.play().catch(() => finish(true));
+        })
+        .catch(() => finish(true));
     };
     const playMedia = (
       media: HTMLAudioElement | undefined,
@@ -888,9 +1122,11 @@ function AlertPlayback({
       playback.abort();
       audio?.pause();
       audioMessage?.pause();
+      speechAudio?.pause();
+      if (speechObjectUrl !== undefined) URL.revokeObjectURL(speechObjectUrl);
       if (utterance) window.speechSynthesis?.cancel();
     };
-  }, [alert, document, message, soundUrl]);
+  }, [alert, document, loadSpeech, message, soundUrl]);
   return null;
 }
 

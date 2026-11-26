@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database } from './client.js';
 import {
   hiddenDonorMessages,
@@ -16,6 +16,34 @@ export class ModeratorAccountNotFoundError extends Error {}
 
 export class ModeratorAccessStore {
   public constructor(private readonly db: Database) {}
+
+  public async findHiddenAlertIds(streamerId: string, eventIds: string[]) {
+    if (eventIds.length === 0) return [];
+    const rows = await this.db
+      .select({ id: outboxEvents.id })
+      .from(outboxEvents)
+      .leftJoin(
+        hits,
+        sql`${outboxEvents.payload}->'hit'->>'id' = ${hits.id}::text`,
+      )
+      .where(
+        and(
+          eq(outboxEvents.streamerId, streamerId),
+          eq(outboxEvents.eventType, 'battle.hit.v1'),
+          inArray(outboxEvents.id, eventIds),
+          sql`exists (
+            select 1 from outbox_events hidden
+            where hidden.streamer_id = ${outboxEvents.streamerId}
+              and hidden.aggregate_type = 'moderation'
+              and hidden.aggregate_id in (${outboxEvents.id}, ${hits.paymentTransactionId})
+              and hidden.aggregate_version = 1
+              and hidden.event_type = 'overlay.alert.hidden.v1'
+              and hidden.payload->'eventIds' ? ${outboxEvents.id}::text
+          )`,
+        ),
+      );
+    return rows.map(({ id }) => id);
+  }
 
   public async list(streamerId: string) {
     return this.db

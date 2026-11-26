@@ -47,14 +47,16 @@ export class AlertWidgetController {
   ) {
     const input = parseInput(body);
     try {
+      const eventId = randomUUID();
       const updated = await this.database.alertWidgetStore.update({
         streamerId: session.streamerId,
         expectedVersion: input.version,
         document: input.document,
         updatedAt: new Date().toISOString(),
+        notificationEventId: eventId,
       });
-      await this.realtime.broadcastToOverlay(session.streamerId, 'alerts', {
-        eventId: randomUUID(),
+      this.realtime.broadcast({
+        eventId,
         streamerId: session.streamerId,
         type: 'overlay.settings.updated.v1',
         schemaVersion: 1,
@@ -65,7 +67,6 @@ export class AlertWidgetController {
         occurredAt: updated.updatedAt,
         payload: {
           kind: 'alerts',
-          document: updated.document,
           version: updated.version.toString(),
         },
       });

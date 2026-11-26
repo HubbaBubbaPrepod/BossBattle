@@ -89,6 +89,7 @@ export class OverlayService {
     leaderboardOptions?: LeaderboardOverlayOptions,
     leaderboardWidgetId?: string,
     alertGroupId?: string,
+    pendingAlertIds: string[] = [],
   ) {
     const access = await this.database.overlayKeyStore.resolve({
       token,
@@ -158,6 +159,15 @@ export class OverlayService {
               version: alertWidget.version.toString(),
             },
           }),
+      ...(kind === 'alerts' && pendingAlertIds.length > 0
+        ? {
+            hiddenAlertIds:
+              await this.database.moderatorAccessStore.findHiddenAlertIds(
+                access.streamerId,
+                pendingAlertIds,
+              ),
+          }
+        : {}),
       ...(leaderboardWidget === undefined
         ? {}
         : {
